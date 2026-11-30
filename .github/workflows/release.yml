@@ -81,6 +81,6 @@ jobs:
           body: |
             Rhizomaybor v0.5.0 stable release.
 
-            The release includes genuine 7z editable-project and publishable-website archives, SHA-256 checksums, and the Windows desktop installer. CI, CodeForge, desktop packaging and GitHub Pages deployment passed before publication. Review the repository test report and known limitations for the verified scope.
+            The release includes genuine 7z editable-project and publishable-website archives, SHA-256 checksums, and the Windows desktop installer. CI, desktop packaging and GitHub Pages deployment passed before publication. Review the repository test report and known limitations for the verified scope.
 
 
