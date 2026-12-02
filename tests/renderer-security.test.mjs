@@ -8,9 +8,9 @@ import 'katex/contrib/mhchem';
 test('the Muya workspace uses patched math and keeps ordinary and chemistry syntax', () => {
   const requireMuya = createRequire(new URL('../vendor/muya-core/package.json', import.meta.url));
   const readPackage = (name) => JSON.parse(fs.readFileSync(requireMuya.resolve(`${name}/package.json`), 'utf8'));
-  assert.equal(readPackage('katex').version, '0.18.2');
+  assert.equal(readPackage('katex').version, '0.19.1');
   assert.equal(readPackage('mermaid').version, '11.16.1');
-  assert.equal(katex.version, '0.18.2');
+  assert.equal(katex.version, '0.19.1');
   for (const source of [String.raw`x^2 + \frac{1}{2}`, String.raw`\ce{H2O}`]) {
     assert.match(katex.renderToString(source, { throwOnError: true }), /class="katex"/);
   }
