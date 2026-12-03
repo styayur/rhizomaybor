@@ -543,7 +543,7 @@
     "src/inlineRenderer/renderer/text.ts": "a4548ba62245d9d7d04da9a70240d5b567d2990984e845e8d565ac372f27a27f",
     "src/inlineRenderer/rules.ts": "f651ef0cb7e9fa0bab1cbf191878b39836f4a1e05c0f6578f6f91cf9a4bffb8d",
     "src/inlineRenderer/types.ts": "b3b4dfc2bc841b5811a9f890180a8232be86159ec8cf4f9ef4caa203716e8015",
-    "src/inlineRenderer/utils.ts": "9fe020fa27040971ee1c341fc2661d00df878c33c92c8873712f2ca5d457843f",
+    "src/inlineRenderer/utils.ts": "64986bf16a396a681636665b56d39c786a021577bb96b38aa61c5bbd337908f6",
     "src/locales/en.ts": "0d5d99e2f7e6360c3ef72f5f9a7c0eb16bc7308b007295a746a681106b0e7e61",
     "src/locales/index.ts": "0318f9ba57e7f145746ba78c06f231aad37c014e476fe9fb76d72ba237f736be",
     "src/locales/ja.ts": "9b49b1c46170efe3a87b42f6020d7dd1511aebacd7d7953fbbf3ab29bbde45da",

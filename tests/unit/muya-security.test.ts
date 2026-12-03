@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+/// <reference path="../../vendor/muya-core/src/types/global.d.ts" />
+/// <reference path="../../vendor/muya-core/src/types/index.d.ts" />
 import { describe, expect, it, vi } from 'vitest';
 import Content from '../../vendor/muya-core/src/block/base/content';
 import { escapeInBlockHtml } from '../../vendor/muya-core/src/utils';
@@ -27,7 +29,7 @@ describe('Muya content security boundaries', () => {
   it('renders DOM-derived content as literal text', () => {
     const domNode = document.createElement('div');
     const text = '<img src=x onerror="globalThis.executed=true"><svg onload=alert(1)>&"';
-    Content.prototype.update.call({ text, domNode } as Content);
+    Content.prototype.update.call({ text, domNode } as unknown as Content);
     expect(domNode.textContent).toBe(text);
     expect(domNode.querySelector('img, svg')).toBeNull();
     expect(domNode.firstElementChild?.className).toBe('mu-syntax-text');
