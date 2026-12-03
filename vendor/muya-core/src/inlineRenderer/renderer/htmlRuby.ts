@@ -2,6 +2,7 @@ import type { HTMLTagToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
 import { htmlToVNode } from '../../utils/snabbdom';
+import sanitize from '../../utils/dompurify';
 
 export default function htmlRuby(
     this: Renderer,
@@ -17,7 +18,7 @@ export default function htmlRuby(
     const { children } = token;
     const { start, end } = token.range;
     const content = this.highlight(h, block, start, end, token);
-    const vNode = htmlToVNode(token.raw);
+    const vNode = htmlToVNode(sanitize(token.raw));
     const previewSelector = `span.${CLASS_NAMES.MU_RUBY_RENDER}`;
 
     return children?.length

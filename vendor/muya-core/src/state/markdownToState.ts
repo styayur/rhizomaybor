@@ -3,6 +3,13 @@ import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
 
 const debug = logger('import markdown: ');
+function trimTrailingNewlines(text: string) {
+    let end = text.length;
+    while (end > 0 && text[end - 1] === '\n')
+        end--;
+    return text.slice(0, end);
+}
+
 function restoreTableEscapeCharacters(text: string) {
     // NOTE: markedjs replaces all escaped "|" ("\|") characters inside a cell with "|".
     //       We have to re-escape the character to not break the table.
@@ -94,7 +101,7 @@ export class MarkdownToState {
                 case 'hr': {
                     state = {
                         name: 'thematic-break' as const,
-                        text: token.raw.replace(/\n+$/, ''),
+                        text: trimTrailingNewlines(token.raw),
                     };
 
                     parentList[0].push(state);
@@ -136,7 +143,7 @@ export class MarkdownToState {
                         trimUnnecessaryCodeBlockEmptyLines
                         && (value.endsWith('\n') || value.startsWith('\n'))
                     ) {
-                        value = value.replace(/\n+$/, '').replace(/^\n+/, '');
+                        value = trimTrailingNewlines(value).replace(/^\n+/, '');
                     }
 
                     if (/mermaid|vega-lite|plantuml/.test(lang)) {
@@ -324,7 +331,7 @@ export class MarkdownToState {
                     // model. See plan section 13 (PR-16).
                     state = {
                         name: 'paragraph' as const,
-                        text: (token as any).raw.replace(/\n+$/, ''),
+                        text: trimTrailingNewlines((token as any).raw),
                     };
                     parentList[0].push(state);
                     break;

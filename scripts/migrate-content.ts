@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parseFrontmatter } from '../lib/frontmatter.mjs';
 
 import {
   PROJECT_VERSION,
@@ -35,7 +35,7 @@ function readDocuments(directory: string, kind: ContentDocument['kind']): Conten
   return walk(directory)
     .filter((file) => /\.(md|mdx)$/i.test(file))
     .map((file) => {
-      const parsed = matter(fs.readFileSync(file, 'utf8'));
+      const parsed = parseFrontmatter(fs.readFileSync(file, 'utf8'));
       const data = parsed.data as Record<string, unknown>;
       const extension = path.extname(file).toLowerCase();
       const fallbackSlug = path.basename(file, extension);

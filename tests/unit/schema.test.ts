@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { migrateProject } from '../../lib/project/migrations';
-import { siteProjectSchema } from '../../lib/project/schema';
+import { pageSchema, siteProjectSchema } from '../../lib/project/schema';
 import { validateProject } from '../../lib/project/validation';
 import { demoProject } from './fixtures';
 
 describe('SiteProject schema and migrations', () => {
+  it.each(['/', 'home', '/home', 'home/', '/a/b/', '-', '/--/a--b/'])('preserves page slug %s', (slug) => {
+    expect(pageSchema.shape.slug.parse(slug)).toBe(slug);
+  });
+
+  it.each(['', '//', 'a//b', '/a//', '../a', 'a\\b', 'UPPER', `${'-'.repeat(159)}!`, `${'-'.repeat(100_000)}!`])(
+    'rejects invalid page slugs without ambiguous backtracking',
+    (slug) => {
+      expect(pageSchema.shape.slug.safeParse(slug).success).toBe(false);
+    },
+  );
+
   it('accepts the generated demo project', () => {
     const project = demoProject();
     expect(project.schemaVersion).toBe('0.5.0');

@@ -1,5 +1,6 @@
 import type { Rules } from './types';
 import { findClosingBracket } from '../utils/marked/utils';
+import sanitize from '../utils/dompurify';
 
 // ASCII PUNCTUATION character
 // export const punctuation = ['!', '"', '#', '$', '%', '&', "'", '(', ')', '*', '+', ',', '-', '.', '/', ':', ';', '<', '=', '>', '?', '@', '[', '\\', ']', '^', '_', '`', '{', '|', '}', '~']
@@ -97,9 +98,8 @@ export function lowerPriority(src: string, offset: number, rules: Rules) {
 }
 
 export function getAttributes(html: string) {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
-    const target = doc.querySelector('body')?.firstElementChild;
+    const doc = sanitize(html, { RETURN_DOM: true });
+    const target = doc.firstElementChild;
     if (!target)
         return null;
     const attrs: Record<string, string | null> = {};

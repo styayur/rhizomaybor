@@ -229,6 +229,25 @@
         "src/utils/imageSource.ts",
         "lib/types/utils/imageSource.d.ts"
       ]
+    },
+    {
+      "files": [
+        "src/block/base/content.ts",
+        "src/inlineRenderer/renderer/htmlRuby.ts",
+        "src/inlineRenderer/utils.ts",
+        "src/state/markdownToState.ts",
+        "src/state/renderToStaticHTML.ts",
+        "src/utils/index.ts"
+      ],
+      "reason": "Render plain content through textContent, sanitize inline HTML attributes and ruby previews, and replace unbounded backtracking in newline trimming, footnote extraction and block delimiter escaping with bounded scans.",
+      "originalSha256": {
+        "src/block/base/content.ts": "b09c55ba26f756db24cdea4aff7cdc38b38cc3354304e65d0c5c8e6901de15ca",
+        "src/inlineRenderer/renderer/htmlRuby.ts": "c126de707913fe23a5211af15b38ec9d7def6d63a40800652ed71b0bb366cf3d",
+        "src/inlineRenderer/utils.ts": "26b5fd59ab149e9e7722c5cf97228155a8e46e72e069701eb3c7160117eaf4a0",
+        "src/state/markdownToState.ts": "23488fa7120ec5b54a6f0efdf4a2186b423dd3a5f70a2067f8e3e0f0215cbd9d",
+        "src/state/renderToStaticHTML.ts": "265f57a7b0b0061a9d34b1245c22b534c95e24a51f8f04096b7df0430a76fb80",
+        "src/utils/index.ts": "6af8ebf194099cd33f48c4eeabe8e6b4620a3aad9d3079d97dc598dabaa2f88c"
+      }
     }
   ],
   "manifestChanges": [
@@ -411,7 +430,7 @@
     "src/block/base/__tests__/autoPair.spec.ts": "85aae7b30a6159f13931100613923600c18c3456bbd812ef88b1850476875610",
     "src/block/base/__tests__/formatCursor.spec.ts": "9758b97173c51c48ca55757344c3fdd9e086e1d08812c7d3824ca6853076e357",
     "src/block/base/__tests__/formatUnlink.spec.ts": "5d4f909fff52823b5b8d93a012be641987fadf1dedb1b8eeb37659e9e1c57fdd",
-    "src/block/base/content.ts": "b09c55ba26f756db24cdea4aff7cdc38b38cc3354304e65d0c5c8e6901de15ca",
+    "src/block/base/content.ts": "708ca69593e6b7d67a4f65a6f20e213575ee394957324aad2f611d2bbf4cd6c4",
     "src/block/base/format.ts": "90777874fd2a949f0d9936a66acc862f62bf612d7a9a113e6f9bd07d87343597",
     "src/block/base/linkedList/__tests__/linkedlist.spec.ts": "b28e1d8ee83094f5806a60cc2f4ee633c6870bc596d48a84fea45d0fdfda5f87",
     "src/block/base/linkedList/linkedList.ts": "08a083332802e0a02ee262c77ea2d1086cd5669212be7a4ad6428c5ceba1382a",
@@ -505,7 +524,7 @@
     "src/inlineRenderer/renderer/highlight.ts": "dac69275ac74b17a4af8cce89302a110789388cfd17d23e42a49eacdd3af5968",
     "src/inlineRenderer/renderer/hr.ts": "53339be567d44fae36fbc7e9067deb51bf0e6b55b5f04c876e121009a68c0930",
     "src/inlineRenderer/renderer/htmlEscape.ts": "d50111f8ac143df253274dbe921c228bfcbde0413e696a7a25dad84ad8c8367a",
-    "src/inlineRenderer/renderer/htmlRuby.ts": "c126de707913fe23a5211af15b38ec9d7def6d63a40800652ed71b0bb366cf3d",
+    "src/inlineRenderer/renderer/htmlRuby.ts": "3edd57f46a8bcf2a80efc9a9a9e7ecdd570fef3ca824e339de9c2149eb03a63a",
     "src/inlineRenderer/renderer/htmlTag.ts": "68d1ee67b110e7561e43e479324574be0f0ba9286d62f412b8ac126e660b5404",
     "src/inlineRenderer/renderer/image.ts": "5281ebc7cfef72c31c947a4c6606c0c5744f065313d665b53fa130fd16df50a1",
     "src/inlineRenderer/renderer/index.ts": "bb57d2e566127c73ccc343a6a354e0af3d17f340c1a89a8f16b535cfdf63136c",
@@ -524,7 +543,7 @@
     "src/inlineRenderer/renderer/text.ts": "a4548ba62245d9d7d04da9a70240d5b567d2990984e845e8d565ac372f27a27f",
     "src/inlineRenderer/rules.ts": "f651ef0cb7e9fa0bab1cbf191878b39836f4a1e05c0f6578f6f91cf9a4bffb8d",
     "src/inlineRenderer/types.ts": "b3b4dfc2bc841b5811a9f890180a8232be86159ec8cf4f9ef4caa203716e8015",
-    "src/inlineRenderer/utils.ts": "26b5fd59ab149e9e7722c5cf97228155a8e46e72e069701eb3c7160117eaf4a0",
+    "src/inlineRenderer/utils.ts": "9fe020fa27040971ee1c341fc2661d00df878c33c92c8873712f2ca5d457843f",
     "src/locales/en.ts": "0d5d99e2f7e6360c3ef72f5f9a7c0eb16bc7308b007295a746a681106b0e7e61",
     "src/locales/index.ts": "0318f9ba57e7f145746ba78c06f231aad37c014e476fe9fb76d72ba237f736be",
     "src/locales/ja.ts": "9b49b1c46170efe3a87b42f6020d7dd1511aebacd7d7953fbbf3ab29bbde45da",
@@ -548,8 +567,8 @@
     "src/state/htmlToMarkdown.ts": "e4126086314a2686987905897f881a309533c4c9e61d83f21df86163ed3a9419",
     "src/state/index.ts": "38dfaebac24c19e0f745f394a9b17cace4445a6db147ad9ad0619172f3880deb",
     "src/state/markdownToHtml.ts": "cafd7bdf6806b235248a24566a086e77e6a098d5dc5e968ba28522a7de504c56",
-    "src/state/markdownToState.ts": "23488fa7120ec5b54a6f0efdf4a2186b423dd3a5f70a2067f8e3e0f0215cbd9d",
-    "src/state/renderToStaticHTML.ts": "265f57a7b0b0061a9d34b1245c22b534c95e24a51f8f04096b7df0430a76fb80",
+    "src/state/markdownToState.ts": "888d39b99e1ab791c03eee8482562e56fbe43ac3364d226577122c75d1f7fe74",
+    "src/state/renderToStaticHTML.ts": "495e9b3fe16954c8a01981461c4f04d78a28ef0aae3df2a87a9a43265ff87413",
     "src/state/stateToMarkdown.ts": "d21b370be62c6b024966f4179e93353e50f041e33517caf1af873439d61742b4",
     "src/state/types.ts": "80e82aa92f099c555e02977f05c36079e4f6c689a445d7a685f2a6b50611d89e",
     "src/types.ts": "6387230fc1e7ddd51a2e337967fc5cde1d757979fbbc250f3af1e494559cc72b",
@@ -628,7 +647,7 @@
     "src/utils/getLinkInfo.ts": "2dfdc145617802dfba1b1563a7e382f6d82c0ca0bb2edf72f9a6a2185685e02f",
     "src/utils/highlightHTML.ts": "120ee54cebc4ebb4e48baebbe07161c093a2760c4759f561f1890b1468576e2b",
     "src/utils/image.ts": "42e9b559d7ebe52f2fbfced9e9c533d5fe6a14cbf4847443d9dd19c2f2fd619f",
-    "src/utils/index.ts": "6af8ebf194099cd33f48c4eeabe8e6b4620a3aad9d3079d97dc598dabaa2f88c",
+    "src/utils/index.ts": "724f1afa0a9097d3e6f0657ba4db6ccbec0544803107970bcdce77922fade9cc",
     "src/utils/logger.ts": "828082846c04dffa7a43a1fddeec565e17be1cb6d1353596e9d7d8b421990e60",
     "src/utils/marked/compatibleTaskList.ts": "063dadbc43ae26412dfbde55d4890c00ae41fe9c3f4ef8b2c463847fb601ea10",
     "src/utils/marked/extensions/__tests__/footnote.spec.ts": "3a819e724f9d1d54a5055c0e73b1b4ab49978166e8afbf35e5d82355ccf0bf2b",
