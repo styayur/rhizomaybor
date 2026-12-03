@@ -17,7 +17,7 @@ Rhizomaybor is not an unrestricted HTML/CSS IDE, drag-anywhere website canvas, S
 
 ## Status
 
-The current line is **v0.5.0**. The online editor, shared project model, standalone site builder and 7z export path are covered by automated browser and Node tests. Desktop source and packaging are included; see the test report and release notes in this repository for the exact verification state of the current commit.
+The current line is **v0.5.1**. The online editor, shared project model, standalone site builder and 7z export path are covered by automated browser and Node tests. Desktop source and packaging are included; see the test report and release notes in this repository for the exact verification state of the current commit.
 
 The application does not require an account, database, backend or cloud service.
 
@@ -283,7 +283,7 @@ The original Markdown/MDX website remains supported through the legacy content c
 - [Security model](docs/security-model.md)
 - [Third-party notices](docs/third-party-notices.md)
 - [Test report](docs/test-report.md)
-- [v0.5.0 release notes](docs/release-v0.5.0.md)
+- [v0.5.1 release notes](docs/release-v0.5.1.md)
 
 ## Known limitations
 

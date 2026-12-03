@@ -71,7 +71,7 @@ jobs:
       - name: Generate combined SHA-256 checksums
         run: |
           cd release-files
-          find . -maxdepth 1 -type f ! -name '*sha256sums.txt' ! -name '*.sha256' -printf '%f\n' | sort | xargs sha256sum > rhizomaybor-0.5.0-sha256sums.txt
+          find . -maxdepth 1 -type f ! -name '*sha256sums.txt' ! -name '*.sha256' -printf '%f\n' | sort | xargs sha256sum > "rhizomaybor-${GITHUB_REF_NAME#v}-sha256sums.txt"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3
         with:
@@ -79,8 +79,10 @@ jobs:
           generate_release_notes: true
           prerelease: false
           body: |
-            Rhizomaybor v0.5.0 stable release.
+            Rhizomaybor ${{ github.ref_name }} stable security patch release.
 
-            The release includes genuine 7z editable-project and publishable-website archives, SHA-256 checksums, and the Windows desktop installer. CI, desktop packaging and GitHub Pages deployment passed before publication. Review the repository test report and known limitations for the verified scope.
+            Includes the reviewed content-parsing, HTML sanitization, publication-path and dependency security fixes through PR #49.
+
+            The release includes genuine 7z editable-project and publishable-website archives, SHA-256 checksums, and the unsigned Windows desktop installer. CI, desktop packaging and GitHub Pages deployment passed before publication. See docs/release-v0.5.1.md for verification evidence and known limitations.
 
 
