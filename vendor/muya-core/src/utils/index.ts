@@ -150,17 +150,19 @@ export function unescapeHTML(str: string) {
 }
 
 export function escapeInBlockHtml(html: string) {
-    const opening = /<(style|script|title)[^<>]*>/g;
+    const opening = /<(style|script|title)[^<>]*>/gi;
+    // ASCII folding preserves offsets even when the source contains Unicode.
+    const normalized = html.replace(/[A-Z]/g, char => char.toLowerCase());
     const unclosed = new Set<string>();
     const parts: string[] = [];
     let offset = 0;
     let match: RegExpExecArray | null;
     while ((match = opening.exec(html))) {
-        const tag = match[1];
+        const tag = match[1].toLowerCase();
         if (unclosed.has(tag))
             continue;
         const closing = `</${tag}>`;
-        const close = html.indexOf(closing, opening.lastIndex);
+        const close = normalized.indexOf(closing, opening.lastIndex);
         if (close < 0) {
             // Search the remaining input at most once for each of the three tags.
             unclosed.add(tag);
@@ -170,7 +172,7 @@ export function escapeInBlockHtml(html: string) {
             html.slice(offset, match.index),
             escapeHTML(match[0]),
             html.slice(opening.lastIndex, close),
-            escapeHTML(closing),
+            escapeHTML(html.slice(close, close + closing.length)),
         );
         offset = close + closing.length;
         opening.lastIndex = offset;

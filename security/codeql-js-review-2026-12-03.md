@@ -11,7 +11,7 @@ The review covers alerts 1–21 from the main-branch analysis of `1d793e4463f5f4
 | 3 | `js/polynomial-redos`, `markdownToState.ts`, code blocks | Use the backward newline scan while retaining the existing leading-newline trim and the option controlling code-block edge trimming. |
 | 4 | `js/polynomial-redos`, `renderToStaticHTML.ts` | Replace repeated lazy searches for a footnote closing tag with a forward opener scan and `indexOf`. Stop when no closing tag remains. Preserve first-definition precedence and existing footnote output. |
 | 5 | `js/polynomial-redos`, `markdownToState.ts`, fallback tokens | Apply the same backward newline scan to raw fallback tokens. |
-| 6 | `js/polynomial-redos`, `utils/index.ts` | Scan block delimiters and search each unmatched tag type at most once. Retain the existing escaping output for style, script and title blocks. |
+| 6 | `js/polynomial-redos`, `utils/index.ts` | Scan block delimiters and search each unmatched tag type at most once. Preserve source casing and Unicode offsets while matching HTML tag names case-insensitively. The first PR scan also identified case-sensitive tag matching here, covered by the uppercase and mixed-case regression cases. DOMPurify remains the following sanitization boundary. |
 | 7 | `js/code-injection`, `lib/admin-content.ts` | Confirmed executable frontmatter. `gray-matter` 4.0.3's default JavaScript engine calls `eval`. The authenticated admin POST accepts the source string, and older content also reaches readers and migration tools. Override both JavaScript aliases with a rejecting parser at every application import. Parse errors return a failed write before filesystem mutation. Tests cover language aliases, repeated parsing, malformed YAML, executable YAML tags and existing stored content. |
 | 8 | `js/xss-through-dom`, `block/base/content.ts` | The base renderer interpolated DOM-derived text into `innerHTML`. Construct the span and assign `textContent` so markup remains literal text. |
 | 9 | `js/xss-through-dom`, `inlineRenderer/utils.ts` | Sanitize HTML before extracting attributes through DOMPurify's DOM-returning API. The related ruby preview consumed raw token HTML, so sanitize that input before conversion into live virtual DOM as well. Tests check event attributes, JavaScript URLs and ruby markup. |
@@ -30,7 +30,7 @@ The review covers alerts 1–21 from the main-branch analysis of `1d793e4463f5f4
 
 ## Regression coverage
 
-`tests/frontmatter.test.mjs`, `tests/unit/admin-content.test.ts`, `tests/unit/schema.test.ts` and `tests/unit/muya-security.test.ts` cover the changed boundaries. The Muya security suite imports the original unlink, inline CommonMark and static HTML fixtures into the application's jsdom test environment so the reviewed assertions run in ordinary `npm test`.
+`tests/frontmatter.test.mjs`, `tests/unit/admin-content.test.ts`, `tests/unit/schema.test.ts` and `vendor/muya-core/src/__tests__/security.test.ts` cover the changed boundaries. The Muya security suite imports the original unlink, inline CommonMark and static HTML fixtures into the application's jsdom test environment so the reviewed assertions run in ordinary `npm test`. Muya's existing strict TypeScript project checks its source-level tests with the vendor asset declarations.
 
 The existing browser suite exercises Muya editing, source preservation, math, chemistry and Mermaid rendering. Application and Muya manifests continue to pin KaTeX `0.19.1`. The existing Mermaid dependency override remains part of the prior compatibility decision.
 

@@ -1,21 +1,19 @@
 // @vitest-environment jsdom
-/// <reference path="../../vendor/muya-core/src/types/global.d.ts" />
-/// <reference path="../../vendor/muya-core/src/types/index.d.ts" />
 import { describe, expect, it, vi } from 'vitest';
-import Content from '../../vendor/muya-core/src/block/base/content';
-import { escapeInBlockHtml } from '../../vendor/muya-core/src/utils';
-import { getAttributes } from '../../vendor/muya-core/src/inlineRenderer/utils';
-import { tokenizer } from '../../vendor/muya-core/src/inlineRenderer/lexer';
-import htmlRuby from '../../vendor/muya-core/src/inlineRenderer/renderer/htmlRuby';
-import { h, patch } from '../../vendor/muya-core/src/utils/snabbdom';
-import { MarkdownToState } from '../../vendor/muya-core/src/state/markdownToState';
-import ExportMarkdown from '../../vendor/muya-core/src/state/stateToMarkdown';
-import { renderToStaticHTML } from '../../vendor/muya-core/src/state/renderToStaticHTML';
+import Content from '../block/base/content';
+import { escapeInBlockHtml } from '../utils';
+import { getAttributes } from '../inlineRenderer/utils';
+import { tokenizer } from '../inlineRenderer/lexer';
+import htmlRuby from '../inlineRenderer/renderer/htmlRuby';
+import { h, patch } from '../utils/snabbdom';
+import { MarkdownToState } from '../state/markdownToState';
+import ExportMarkdown from '../state/stateToMarkdown';
+import { renderToStaticHTML } from '../state/renderToStaticHTML';
 
 // Run the audited vendor fixtures in the application's maintained jsdom environment.
-import '../../vendor/muya-core/src/block/base/__tests__/formatUnlink.spec';
-import '../../vendor/muya-core/src/inlineRenderer/__tests__/commonmarkExamples.spec';
-import '../../vendor/muya-core/src/state/__tests__/renderToStaticHTML.spec';
+import '../block/base/__tests__/formatUnlink.spec';
+import '../inlineRenderer/__tests__/commonmarkExamples.spec';
+import '../state/__tests__/renderToStaticHTML.spec';
 
 const options = {
   footnote: false,
@@ -70,6 +68,12 @@ describe('Muya content security boundaries', () => {
     expect(escapeInBlockHtml('<style><script>x</script>')).toBe('<style>&lt;script&gt;x&lt;/script&gt;');
     const unmatched = '<style>a<script>b<title>c'.repeat(20_000);
     expect(escapeInBlockHtml(unmatched)).toBe(unmatched);
+  });
+
+  it.each(['STYLE', 'ScRiPt', 'TITLE'])('escapes %s delimiters while preserving source casing and offsets', (tag) => {
+    expect(escapeInBlockHtml(`İ<${tag}>a & b</${tag.toLowerCase()}>`)).toBe(
+      `İ&lt;${tag}&gt;a & b&lt;/${tag.toLowerCase()}&gt;`,
+    );
   });
 
   it('retains internal newlines while trimming code block edges', () => {

@@ -232,6 +232,7 @@
     },
     {
       "files": [
+        "src/__tests__/security.test.ts",
         "src/block/base/content.ts",
         "src/inlineRenderer/renderer/htmlRuby.ts",
         "src/inlineRenderer/utils.ts",
@@ -239,7 +240,10 @@
         "src/state/renderToStaticHTML.ts",
         "src/utils/index.ts"
       ],
-      "reason": "Render plain content through textContent, sanitize inline HTML attributes and ruby previews, and replace unbounded backtracking in newline trimming, footnote extraction and block delimiter escaping with bounded scans.",
+      "reason": "Render plain content through textContent, sanitize inline HTML attributes and ruby previews, and replace unbounded backtracking in newline trimming, footnote extraction and block delimiter escaping with bounded scans. Add security and source-preservation regressions to the existing strict Muya TypeScript project and run them in the application test command.",
+      "addedFiles": [
+        "src/__tests__/security.test.ts"
+      ],
       "originalSha256": {
         "src/block/base/content.ts": "b09c55ba26f756db24cdea4aff7cdc38b38cc3354304e65d0c5c8e6901de15ca",
         "src/inlineRenderer/renderer/htmlRuby.ts": "c126de707913fe23a5211af15b38ec9d7def6d63a40800652ed71b0bb366cf3d",
@@ -259,6 +263,7 @@
   "files": {
     "LICENSE": "184ea96a94d6ad98df17dbaa8adaba53bc2bb605bffc46d6f92bce0efa866b56",
     "src/__tests__/getTOC.spec.ts": "15e910f969a7064bdacd1d3f6c49a44ec1c4791cfc9a1f9f928be588949c4a18",
+    "src/__tests__/security.test.ts": "9fb2dcd96cc922b599ba507e9b884bee8d35ab70bdc2e34a5acfe696c8e6a407",
     "src/assets/icons/align_center/1.png": "2e26e12e6c2e5ad5522e073e125e4590018fe6a50db3d9e27dd4d201fde7c567",
     "src/assets/icons/align_center/2.png": "b5d45f264b0b8e70a2e868dbbbf156fdb3771cda5b428970e80f43295acb9768",
     "src/assets/icons/align_center/3.png": "419530970c74b3eed11c27b26d23f038c4db6081028fdda13e9c9daa61c2ed5c",
@@ -647,7 +652,7 @@
     "src/utils/getLinkInfo.ts": "2dfdc145617802dfba1b1563a7e382f6d82c0ca0bb2edf72f9a6a2185685e02f",
     "src/utils/highlightHTML.ts": "120ee54cebc4ebb4e48baebbe07161c093a2760c4759f561f1890b1468576e2b",
     "src/utils/image.ts": "42e9b559d7ebe52f2fbfced9e9c533d5fe6a14cbf4847443d9dd19c2f2fd619f",
-    "src/utils/index.ts": "724f1afa0a9097d3e6f0657ba4db6ccbec0544803107970bcdce77922fade9cc",
+    "src/utils/index.ts": "2c5ec0ecf49b6bdf5563af9b8a3b8eee5b8d540585ee90a4f4a64dae6c564aa6",
     "src/utils/logger.ts": "828082846c04dffa7a43a1fddeec565e17be1cb6d1353596e9d7d8b421990e60",
     "src/utils/marked/compatibleTaskList.ts": "063dadbc43ae26412dfbde55d4890c00ae41fe9c3f4ef8b2c463847fb601ea10",
     "src/utils/marked/extensions/__tests__/footnote.spec.ts": "3a819e724f9d1d54a5055c0e73b1b4ab49978166e8afbf35e5d82355ccf0bf2b",
