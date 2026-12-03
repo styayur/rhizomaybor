@@ -2,6 +2,27 @@
 
 All notable changes are documented here. The project follows Semantic Versioning while it is pre-1.0.
 
+## [0.5.1] - 2026-12-03
+
+### Security
+
+- Reject executable JavaScript frontmatter across application and migration entry points.
+- Bound Muya parsing work and sanitize HTML rendering, ruby content and DOM-derived text.
+- Enforce published-content path containment and reject symbolic-link paths.
+- Encode article slugs and escape preview selectors.
+- Include the reviewed Muya dependency fixes, ws 8.23.0 resolution and GTK3-compatible GLib source backport.
+
+### Fixed
+
+- Preserve Muya typing, source and saved-project round trips.
+- Resolve editor images against application and document URLs.
+- Include the independently qualified KaTeX 0.19.1 integration.
+
+### Release
+
+- Synchronize npm and Windows desktop package versions at 0.5.1.
+- Generate release checksum filenames from the new release tag.
+
 ## [0.5.0] - 2026-11-06
 
 ### Added
