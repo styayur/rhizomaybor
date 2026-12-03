@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parseFrontmatter } from './frontmatter.mjs';
 import GithubSlugger from 'github-slugger';
 
 import { getPostsDirectory } from '@/lib/content-root';
@@ -89,7 +89,7 @@ function readPost(slug: string): Post {
   const mdxPath = path.join(directory, `${slug}.mdx`);
   const filePath = fs.existsSync(mdxPath) ? mdxPath : mdPath;
   const raw = fs.readFileSync(filePath, 'utf8');
-  const { data, content } = matter(raw);
+  const { data, content } = parseFrontmatter(raw);
   const meta = data as Record<string, unknown>;
 
   return {

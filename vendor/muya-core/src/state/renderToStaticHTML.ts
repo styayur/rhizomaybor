@@ -70,8 +70,6 @@ export function renderToStaticHTML(
     return sanitize(html, EXPORT_DOMPURIFY_CONFIG, false) as string;
 }
 
-const FOOTNOTE_DEF_RE = /<div class="footnote-block" data-identifier="([^"]*)">([\s\S]*?)<\/div>\s*/g;
-
 // Inline `[^id]` syntax. Identifier matches the marked footnote extension's
 // block rule (utils/marked/extensions/footnote.ts: `[^^[\]\s]+`) so any id
 // the block accepts as a definition can also be picked up as a reference.
@@ -94,14 +92,30 @@ function transformFootnotes(html: string): string {
     //    definition html keyed by identifier. The body of the def is the inner
     //    html marked already produced — paragraphs, lists, code, etc.
     const definitions = new Map<string, string>();
-    let body = html.replace(FOOTNOTE_DEF_RE, (_, id: string, inner: string) => {
+    const opening = /<div class="footnote-block" data-identifier="([^"]*)">/g;
+    const parts: string[] = [];
+    let offset = 0;
+    let match: RegExpExecArray | null;
+    while ((match = opening.exec(html))) {
+        const close = html.indexOf('</div>', opening.lastIndex);
+        // No later opener can have a closing tag either.
+        if (close < 0)
+            break;
+        const id = match[1];
+        const inner = html.slice(opening.lastIndex, close);
         // First definition wins for duplicate identifiers — matches the way
         // pandoc / GFM linkrefs treat repeated labels and what the plan asks
         // for (Section 十, risk #2).
         if (!definitions.has(id))
             definitions.set(id, inner);
-        return '';
-    });
+        parts.push(html.slice(offset, match.index));
+        offset = close + '</div>'.length;
+        while (offset < html.length && /\s/.test(html[offset]))
+            offset++;
+        opening.lastIndex = offset;
+    }
+    parts.push(html.slice(offset));
+    let body = parts.join('');
 
     if (definitions.size === 0)
         return html;
@@ -147,7 +161,7 @@ function transformFootnotes(html: string): string {
     }
 
     const section = `\n<section class="footnotes">\n<ol>\n${items.join('\n')}\n</ol>\n</section>\n`;
-    return `${body.replace(/\s+$/, '')}\n${section}`;
+    return `${body.trimEnd()}\n${section}`;
 }
 
 function appendBackref(definitionHtml: string, n: number): string {

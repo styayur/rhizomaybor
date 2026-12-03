@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parseFrontmatter } from '../../lib/frontmatter.mjs';
 import { fileURLToPath } from 'node:url';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -229,7 +229,7 @@ export function validateContent(gardenRoot) {
 
         let parsed;
         try {
-          parsed = matter(fs.readFileSync(file, 'utf8'));
+          parsed = parseFrontmatter(fs.readFileSync(file, 'utf8'));
         } catch {
           errors.push(`${context}: frontmatter could not be parsed`);
           continue;
@@ -280,7 +280,7 @@ export function collectPrivateFingerprints(gardenRoot) {
       for (const file of walkFiles(path.join(gardenRoot, STATUS_DIRECTORIES[status], kind))) {
         if (!/\.(md|mdx)$/i.test(file)) continue;
         try {
-          const parsed = matter(fs.readFileSync(file, 'utf8'));
+          const parsed = parseFrontmatter(fs.readFileSync(file, 'utf8'));
           const data = parsed.data ?? {};
           for (const value of [data.title, data.slug, data.description, ...(Array.isArray(data.tags) ? data.tags : [])]) {
             if (typeof value === 'string' && value.trim().length >= 8) {

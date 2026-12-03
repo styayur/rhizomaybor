@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parseFrontmatter } from './frontmatter.mjs';
 
 /**
  * The admin writes directly into content/published/{posts,projects,library}.
@@ -44,7 +44,7 @@ function getContentRoot(): string {
 const MAX_SOURCE_BYTES = 2_000_000;
 
 export function getKindDef(kind: string) {
-  if (kind in CONTENT_KINDS) return CONTENT_KINDS[kind as ContentKind];
+  if (Object.hasOwn(CONTENT_KINDS, kind)) return CONTENT_KINDS[kind as ContentKind];
   return null;
 }
 
@@ -62,29 +62,45 @@ function toDate(value: unknown): string | undefined {
   return undefined;
 }
 
+function resolveContentDirectory(kind: ContentKind): string | null {
+  const def = getKindDef(kind);
+  if (!def) return null;
+  const root = getContentRoot();
+  const dir = path.resolve(root, def.dir);
+  for (const entry of [root, dir]) {
+    if (fs.lstatSync(entry, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
+  }
+  return dir;
+}
+
 /** Resolve (and validate) the absolute path for a kind + slug. */
 function resolveFilePath(kind: ContentKind, slug: string): string | null {
   if (!SLUG_RE.test(slug)) return null;
-  const def = CONTENT_KINDS[kind];
-  const dir = path.join(getContentRoot(), def.dir);
-  const filePath = path.join(dir, `${slug}${def.ext}`);
+  const def = getKindDef(kind);
+  const dir = resolveContentDirectory(kind);
+  if (!def || !dir) return null;
+  const filePath = path.resolve(dir, `${slug}${def.ext}`);
   // Defense in depth: the file must sit directly inside the content dir.
-  if (path.dirname(filePath) !== dir) return null;
+  if (!filePath.startsWith(`${dir}${path.sep}`) || path.dirname(filePath) !== dir) return null;
+  // A local symlink must not redirect an otherwise valid admin path.
+  if (fs.lstatSync(filePath, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
   return filePath;
 }
 
 export function listContent(kind: ContentKind): AdminListEntry[] {
-  const def = CONTENT_KINDS[kind];
-  const dir = path.join(getContentRoot(), def.dir);
-  if (!fs.existsSync(dir)) return [];
+  const def = getKindDef(kind);
+  const dir = resolveContentDirectory(kind);
+  if (!def || !dir || !fs.existsSync(dir)) return [];
 
   const entries: AdminListEntry[] = [];
   for (const file of fs.readdirSync(dir)) {
     if (!file.endsWith(def.ext)) continue;
     const slug = file.slice(0, -def.ext.length);
+    const filePath = resolveFilePath(kind, slug);
+    if (!filePath) continue;
     try {
-      const raw = fs.readFileSync(path.join(dir, file), 'utf8');
-      const { data } = matter(raw);
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const { data } = parseFrontmatter(raw);
       entries.push({
         slug,
         title: typeof data.title === 'string' ? data.title : slug,
@@ -138,8 +154,12 @@ export function writeContent(
   }
 
   // Frontmatter must at least parse; a title is strongly encouraged.
-  const parsed = matter(source);
-  if (!parsed.data || typeof parsed.data !== 'object') {
+  try {
+    const parsed = parseFrontmatter(source);
+    if (!parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
+      return { ok: false, filename: slug, error: 'Frontmatter must be a metadata object.' };
+    }
+  } catch {
     return { ok: false, filename: slug, error: 'Frontmatter could not be parsed.' };
   }
 

@@ -73,7 +73,7 @@ export type Section = z.infer<typeof sectionSchema>;
 export const pageSchema = z
   .object({
     id: idSchema,
-    slug: z.string().min(1).max(160).regex(/^\/?(?:[a-z0-9-]+\/?)*$/),
+    slug: z.string().min(1).max(160).regex(/^\/?(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?)?$/),
     title: z.string().min(1).max(200),
     description: z.string().max(500).default(''),
     status: publicationStatusSchema,

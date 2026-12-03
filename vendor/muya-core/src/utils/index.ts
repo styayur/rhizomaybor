@@ -150,12 +150,35 @@ export function unescapeHTML(str: string) {
 }
 
 export function escapeInBlockHtml(html: string) {
-    return html.replace(
-        /(<(style|script|title)[^<>]*>)([\s\S]*?)(<\/\2>)/g,
-        (_m, p1, _p2, p3, p4) => {
-            return `${escapeHTML(p1)}${p3}${escapeHTML(p4)}`;
-        },
-    );
+    const opening = /<(style|script|title)[^<>]*>/gi;
+    // ASCII folding preserves offsets even when the source contains Unicode.
+    const normalized = html.replace(/[A-Z]/g, char => char.toLowerCase());
+    const unclosed = new Set<string>();
+    const parts: string[] = [];
+    let offset = 0;
+    let match: RegExpExecArray | null;
+    while ((match = opening.exec(html))) {
+        const tag = match[1].toLowerCase();
+        if (unclosed.has(tag))
+            continue;
+        const closing = `</${tag}>`;
+        const close = normalized.indexOf(closing, opening.lastIndex);
+        if (close < 0) {
+            // Search the remaining input at most once for each of the three tags.
+            unclosed.add(tag);
+            continue;
+        }
+        parts.push(
+            html.slice(offset, match.index),
+            escapeHTML(match[0]),
+            html.slice(opening.lastIndex, close),
+            escapeHTML(html.slice(close, close + closing.length)),
+        );
+        offset = close + closing.length;
+        opening.lastIndex = offset;
+    }
+    parts.push(html.slice(offset));
+    return parts.join('');
 }
 
 export function wordCount(markdown: string) {

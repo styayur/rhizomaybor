@@ -258,7 +258,10 @@ class Content extends TreeNode {
 
     update(_cursor?: ICursor, _highlights: IHighlight[] = []) {
         const { text } = this;
-        this.domNode!.innerHTML = `<span class="mu-syntax-text">${text}</span>`;
+        const span = this.domNode!.ownerDocument.createElement('span');
+        span.className = 'mu-syntax-text';
+        span.textContent = text;
+        this.domNode!.replaceChildren(span);
     }
 
     composeHandler(event: Event) {

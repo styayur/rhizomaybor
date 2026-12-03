@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parseFrontmatter } from './frontmatter.mjs';
 
 import { getProjectsDirectory } from '@/lib/content-root';
 
@@ -85,7 +85,7 @@ function readProject(slug: string): Project {
   const mdxPath = path.join(directory, `${slug}.mdx`);
   const filePath = fs.existsSync(mdxPath) ? mdxPath : mdPath;
   const raw = fs.readFileSync(filePath, 'utf8');
-  const { data, content } = matter(raw);
+  const { data, content } = parseFrontmatter(raw);
   const meta = data as Record<string, unknown>;
 
   const links = Array.isArray(meta.links)

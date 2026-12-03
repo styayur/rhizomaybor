@@ -75,7 +75,7 @@ export function PreviewFrame({
             ? selection.navigationItemId
             : '';
     if (!id) return;
-    doc.querySelector(`[data-editor-id="${id.replace(/"/g, '\\"')}"]`)?.classList.add('rhizomaybor-editor-active');
+    doc.querySelector(`[data-editor-id="${CSS.escape(id)}"]`)?.classList.add('rhizomaybor-editor-active');
   }, [selection]);
 
   useEffect(() => {

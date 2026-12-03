@@ -17,7 +17,7 @@ interface ArticleCardProps {
  * The parent decides separators (e.g. divide-y).
  */
 export function ArticleCard({ post, index, large = false }: ArticleCardProps) {
-  const href = `/writing/${post.slug}`;
+  const href = `/writing/${encodeURIComponent(post.slug)}`;
 
   return (
     <Link href={href} className="group block">
