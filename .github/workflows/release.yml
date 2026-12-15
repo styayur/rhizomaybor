@@ -5,15 +5,49 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a new stable tag for a verified main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+          test "v$(node -p "require('./src-tauri/tauri.conf.json').version")" = "$GITHUB_REF_NAME"
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq -- "$GITHUB_REF_NAME" <<< "$tags"; then exit 1; fi
+          checks=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --paginate --jq '.check_runs[] | select(.conclusion == "success") | .name')
+          grep -Fxq verify <<< "$checks"
+          grep -Fxq windows <<< "$checks"
+
   web-artifacts:
+    needs: source
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # originally v7, v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # originally v7, v7.2.0
         with:
           node-version: 22
@@ -23,26 +57,31 @@ jobs:
       - run: npm test
       - run: npm run build:example
       - run: npm run build:pages
-      - run: npm run export:project
-      - run: npm run export:website
+      - run: npm run export:project -- --output release-output
+      - run: npm run export:website -- --output release-output
       - name: Verify project archive independently
-        run: npm run verify:7z -- "$(find release-samples -maxdepth 1 -name '*-project-*.7z' -print -quit)" project
+        run: npm run verify:7z -- "$(find release-output -maxdepth 1 -name '*-project-*.7z' -print -quit)" project
       - name: Verify website archive independently
-        run: npm run verify:7z -- "$(find release-samples -maxdepth 1 -name '*-website-*.7z' -print -quit)" website
+        run: npm run verify:7z -- "$(find release-output -maxdepth 1 -name '*-website-*.7z' -print -quit)" website
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # originally v7, v7.0.2
         with:
           name: rhizomaybor-web-release
           path: |
-            release-samples/*.7z
-            release-samples/*.sha256
-            release-samples/*manifest.json
+            release-output/*.7z
+            release-output/*.sha256
+            release-output/*manifest.json
           if-no-files-found: error
 
   desktop-installer:
+    needs: source
+    permissions:
+      contents: read
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # originally v7, v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # originally v7, v7.2.0
         with:
           node-version: 22
@@ -77,16 +116,14 @@ jobs:
           cd release-files
           find . -maxdepth 1 -type f ! -name '*sha256sums.txt' ! -name '*.sha256' -printf '%f\n' | sort | xargs sha256sum > "rhizomaybor-${GITHUB_REF_NAME#v}-sha256sums.txt"
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: release-files/**/*
           generate_release_notes: true
           prerelease: false
+          fail_on_unmatched_files: true
+          overwrite_files: false
           body: |
-            Rhizomaybor ${{ github.ref_name }} stable security patch release.
-
-            Includes the reviewed content-parsing, HTML sanitization, publication-path and dependency security fixes through PR #49.
-
-            The release includes genuine 7z editable-project and publishable-website archives, SHA-256 checksums, and the unsigned Windows desktop installer. CI, desktop packaging and GitHub Pages deployment passed before publication. See docs/release-v0.5.1.md for verification evidence and known limitations.
-
-
+            Rhizomaybor ${{ github.ref_name }} stable release.
+            The assets include editable-project and publishable-website 7z archives,
+            SHA-256 checksums, and the unsigned Windows desktop installer.
