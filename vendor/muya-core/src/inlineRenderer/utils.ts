@@ -99,7 +99,7 @@ export function lowerPriority(src: string, offset: number, rules: Rules) {
 
 export function getAttributes(html: string) {
     const doc = sanitize(html, { RETURN_DOM_FRAGMENT: true });
-    const target = doc.firstElementChild;
+    const target = doc?.firstElementChild;
     if (!target)
         return null;
     const attrs: Record<string, string | null> = {};
