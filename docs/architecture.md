@@ -52,7 +52,7 @@ Unknown fields are retained through open object schemas. This prevents a newer p
 - content-document updates;
 - undo, redo and saved baselines.
 
-The React reducer owns the current `SiteProject`, history, baseline and dirty comparison. Autosave records live in browser storage and survive interrupted editing.
+The React reducer owns the current `SiteProject`, history, baseline and dirty comparison. The editor keeps [recovery copies](STORAGE.md) in IndexedDB, keyed by project ID and guarded by revisions.
 
 ### 4. Rendering
 

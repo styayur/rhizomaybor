@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Move recovery to IndexedDB, retain the legacy source, separate projects and report stale or failed saves.
+
 All notable changes are documented here. The project follows Semantic Versioning while it is pre-1.0.
 
 ## [0.5.1] - 2026-12-03

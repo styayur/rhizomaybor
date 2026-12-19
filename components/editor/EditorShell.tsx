@@ -6,7 +6,7 @@ import { siteProjectSchema, type SiteProject } from '@/lib/project/schema';
 import { createEditorState, editorReducer, isDirty, projectFingerprint, moveComponent, moveSection, moveCard, updateComponentProperty, updateComponentSettings, updateSection, updatePage, updateTheme, updateContentDocument, removeComponent, removeSection, addComponent, addContentDocument, type ThemePatch } from '@/lib/project/editor-state';
 import { generateId, COMPONENT_BY_TYPE, createSection } from '@/lib/project/registry';
 import { importProjectJson, serializeProject, downloadText } from '@/lib/project/project-io';
-import { readRecovery, writeRecovery, clearRecovery, type RecoveryRecord } from '@/lib/project/autosave';
+import { RecoverySession, recoveryCopies, type Snapshot } from '@/lib/project/recovery-db';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import { documentHref, renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { analyzeHtml } from '@/lib/project/html-policy';
@@ -38,7 +38,12 @@ export function EditorShell() {
   const [device, setDevice] = useState<PreviewDevice>('desktop');
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const [contentTarget, setContentTarget] = useState<ContentTarget | null>(null);
-  const [recovery, setRecovery] = useState<RecoveryRecord | null>(null);
+  const [session] = useState(() => new RecoverySession());
+  const [copies, setCopies] = useState<Snapshot[] | null>(null);
+  const recovery = copies?.[0];
+  const recoveryError = useCallback((error: Error) => setToast({
+    tone: 'error', message: error.name === 'QuotaExceededError' ? 'Storage full. Save a project file.' : 'Recovery unavailable. ' + error.message,
+  }), []);
   const [showExport, setShowExport] = useState(false);
   const [autosave, setAutosave] = useState<{ project: SiteProject; time: string } | null>(null);
   const [desktopRoot, setDesktopRoot] = useState<string | null>(null);
@@ -53,14 +58,19 @@ export function EditorShell() {
     : state.project.pages.find((page) => page.id === pageId)?.slug ?? '/';
 
   useEffect(() => {
-    try {
-      const record = readRecovery(localStorage);
-      if (record && projectFingerprint(record.project) !== projectFingerprint(DEMO_PROJECT)) setRecovery(record);
-      setDesktopRoot(localStorage.getItem(DESKTOP_ROOT_KEY));
-    } catch {
-      // Browser storage can be disabled. Editing still works without recovery.
-    }
-  }, []);
+    let active = true;
+    recoveryCopies().then(rows => {
+      if (!active) return;
+      const pending = rows.filter(row => {
+        if (projectFingerprint(row.project) !== projectFingerprint(DEMO_PROJECT)) return true;
+        session.accept(row);
+        return false;
+      });
+      setCopies(pending);
+    }).catch(recoveryError);
+    try { setDesktopRoot(localStorage.getItem(DESKTOP_ROOT_KEY)); } catch { /* optional directory hint */ }
+    return () => { active = false; };
+  }, [session, recoveryError]);
 
   useEffect(() => {
     if (!toast) return;
@@ -69,16 +79,29 @@ export function EditorShell() {
   }, [toast]);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      try {
-        writeRecovery(localStorage, state.project, state.baseline);
-        setAutosave({ project: state.project, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
-      } catch {
-        // Autosave failure is surfaced by the save button continuing to work.
-      }
-    }, 900);
-    return () => window.clearTimeout(timeout);
-  }, [state.baseline, state.project]);
+    if (!copies || copies.some(row => row.project.id === state.project.id)) return;
+    if (!dirty) {
+      void session.remove(state.project.id).catch(recoveryError);
+      return;
+    }
+    let active = true;
+    let started = false;
+    const flush = () => {
+      if (started) return;
+      started = true;
+      session.save(state.project, state.baseline).then(() => {
+        if (active) setAutosave({ project: state.project, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+      }).catch(recoveryError);
+    };
+    const hidden = () => { if (document.visibilityState === 'hidden') flush(); };
+    const timeout = window.setTimeout(flush, 900);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [copies, dirty, session, recoveryError, state.baseline, state.project]);
 
   const notify = useCallback((message: string, tone: 'info' | 'error' = 'info') => setToast({ message, tone }), []);
   const replaceWithHistory = useCallback((project: SiteProject, label: string) => dispatch({ type: 'replace', project, label }), []);
@@ -323,7 +346,7 @@ export function EditorShell() {
 
       {contentTarget && <ContentEditor title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => setContentTarget(null)} />}
       {showExport && <ExportDialog project={state.project} onClose={() => setShowExport(false)} onExported={notify} />}
-      {recovery && <div className="fixed inset-x-0 top-16 z-[80] mx-auto flex max-w-2xl items-center gap-3 rounded-xl border border-amber-400/30 bg-[#1a1710] px-4 py-3 shadow-xl"><div><p className="text-sm text-amber-100">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] text-amber-200/70">The recovery record differs from the built-in demo project.</p></div><button type="button" className="ml-auto rounded border border-amber-400/30 px-3 py-1.5 text-xs text-amber-200" onClick={() => { dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setRecovery(null); }}>Restore</button><button type="button" className="rounded border border-line px-3 py-1.5 text-xs text-muted" onClick={() => { clearRecovery(localStorage); setRecovery(null); }}>Discard</button></div>}
+      {recovery && <div className="fixed inset-x-0 top-16 z-[80] mx-auto flex max-w-2xl items-center gap-3 rounded-xl border border-amber-400/30 bg-[#1a1710] px-4 py-3 shadow-xl"><div><p className="text-sm text-amber-100">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] text-amber-200/70">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ml-auto rounded border border-amber-400/30 px-3 py-1.5 text-xs text-amber-200" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="rounded border border-line px-3 py-1.5 text-xs text-muted" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
       {toast && <div className={cn('fixed bottom-5 left-1/2 z-[120] -translate-x-1/2 rounded-lg border px-4 py-2 text-xs shadow-xl', toast.tone === 'error' ? 'border-red-400/30 bg-[#1d1012] text-red-200' : 'border-accent/30 bg-[#17150e] text-amber-100')}>{toast.message}</div>}
     </div>
   );
