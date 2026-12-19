@@ -7,6 +7,7 @@
   const api = window.__TAURI_INTERNALS__;
   const invoke = api.invoke.bind(api);
   const phase = (await invoke('load_project', { root })).trim();
+  await invoke('save_project', { root: root + '/started-' + phase, projectJson: JSON.stringify({ path: location.pathname }) });
   const folder = root + '/garden';
   const key = 'rhizomaybor.recovery.v1';
   const title = 'Recovered December garden';

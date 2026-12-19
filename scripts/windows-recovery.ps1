@@ -12,21 +12,37 @@ if ((Get-FileHash $old).Hash -ne '2a6ef78dbb297b2042c91f144e4421f0ad34b4df5db9e7
 $candidate = (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
 $exe = "$install\rhizomaybor-desktop.exe"
 $production = (Get-FileHash src-tauri/target/release/rhizomaybor-desktop.exe).Hash
-# Only after the untouched installer upload. Use the same assets plus an
-# external test driver in a disposable copy, without any new IPC command.
-$front = "$root\frontend"
-Copy-Item -LiteralPath out -Destination $front -Recurse
+# The untouched installer has already been packaged and uploaded. Attach the
+# fixed driver to the local main webview only in this disposable runner build.
 $files = Get-ChildItem out,src-tauri/src -Recurse -File
 $hashes = $files | Get-FileHash
-foreach ($html in @("$front\index.html","$front\editor\index.html")) {
-    $source = Get-Content $html -Raw
-    $source.Replace('</body>','<script src="/fixture.js"></script></body>') | Set-Content $html -Encoding utf8NoBOM
-}
 $driver = Get-Content scripts/windows-recovery.js -Raw
-$driver.Replace('__ROOT__',($root | ConvertTo-Json)).Replace('__DEMO__',(Get-Content examples/project/rhizomaybor.project.json -Raw)) | Set-Content "$front\fixture.js" -Encoding utf8NoBOM
-@{build=@{beforeBuildCommand='node --version';frontendDist=$front}} | ConvertTo-Json | Set-Content "$root\test.json" -Encoding utf8NoBOM
-node node_modules/@tauri-apps/cli/tauri.js build --no-bundle --config "$root\test.json"
-if ($LASTEXITCODE -or (Compare-Object $hashes ($files | Get-FileHash) -Property Path,Hash)) { throw 'Test build diverged' }
+$driver.Replace('__ROOT__',($root | ConvertTo-Json)).Replace('__DEMO__',(Get-Content examples/project/rhizomaybor.project.json -Raw)) | Set-Content "$root/fixture.js" -Encoding utf8NoBOM
+node --check "$root/fixture.js"
+if ($LASTEXITCODE) { throw 'Invalid qualification fixture' }
+$env:RHIZO_FIXTURE = "$root/fixture.js"
+$env:RHIZO_TRACE = "$root/load.log"
+$entry = (Resolve-Path 'src-tauri/src/lib.rs').Path
+$original = [IO.File]::ReadAllText($entry)
+$hook = @'
+        .on_page_load(|view, payload| {
+            if view.label() == "main" && payload.url().host_str() == Some("tauri.localhost")
+                && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
+            {
+                std::fs::write(env!("RHIZO_TRACE"), payload.url().path()).unwrap();
+                view.eval(include_str!(env!("RHIZO_FIXTURE"))).unwrap();
+            }
+        })
+'@
+$anchor = '.plugin(tauri_plugin_dialog::init())'
+if (!$original.Contains($anchor)) { throw 'Missing app entry point' }
+@{build=@{beforeBuildCommand='node --version'}} | ConvertTo-Json | Set-Content "$root/test.json" -Encoding utf8NoBOM
+try {
+    [IO.File]::WriteAllText($entry,$original.Replace($anchor, $anchor + $hook))
+    node node_modules/@tauri-apps/cli/tauri.js build --no-bundle --config "$root/test.json"
+    if ($LASTEXITCODE) { throw 'Driver build failed' }
+} finally { [IO.File]::WriteAllText($entry,$original) }
+if (Compare-Object $hashes ($files | Get-FileHash) -Property Path,Hash) { throw 'Source mismatch' }
 $probe = (Get-Item src-tauri/target/release/rhizomaybor-desktop.exe).FullName
 Write-Host "Shared inputs=$($hashes.Count) production=$production test=$((Get-FileHash $probe).Hash) profile=$env:WEBVIEW2_USER_DATA_FOLDER"
 function Invoke-Setup([string]$path,[string]$arguments) {
@@ -72,6 +88,8 @@ function Test-Editor([string]$phase) {
     $app = Start-Process -FilePath $probe -WindowStyle Hidden -PassThru
     try {
         for ($i=0; $i -lt 180 -and !(Test-Path $result) -and !$app.HasExited; $i++) { Start-Sleep -Milliseconds 500 }
+        if (Test-Path $env:RHIZO_TRACE) { Write-Host "Loaded $(Get-Content $env:RHIZO_TRACE)" }
+        if (!(Test-Path $result)) { throw "Missing editor response for $phase" }
         $row = Get-Content $result -Raw | ConvertFrom-Json
         Write-Host "$phase $($row | ConvertTo-Json -Compress)"
         if (!$row.ok) { throw "Editor failure in $phase" }
