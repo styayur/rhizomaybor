@@ -39,7 +39,11 @@ function transaction<T>(db: IDBDatabase, mode: IDBTransactionMode,
   });
 }
 
-export async function recoveryCopies() {
+export function recoveryCopies() {
+  return navigator.locks.request('rhizomaybor.recovery.init', initialize);
+}
+
+async function initialize() {
   const db = await open();
   try {
     const migrated = await transaction<Snapshot | undefined>(db, 'readwrite', (store, meta, finish) => {
@@ -47,15 +51,20 @@ export async function recoveryCopies() {
       marker.onsuccess = () => {
         if (marker.result === 1) return;
         try {
-          if (marker.result !== undefined) throw Error('Unknown migration');
+          if (marker.result !== undefined && typeof marker.result?.prepared !== 'string') throw Error('Unknown migration');
           const raw = localStorage.getItem(RECOVERY_KEY);
           if (raw !== null) {
-            const row: Snapshot = { ...JSON.parse(raw), revision: crypto.randomUUID() };
+            const row: Snapshot = { ...JSON.parse(raw), revision: marker.result?.prepared ?? crypto.randomUUID() };
             check(row, row.project.id);
-            store.add(row, row.project.id);
+            if (!marker.result) {
+              store.add(row, row.project.id);
+              meta.add({ prepared: row.revision }, RECOVERY_KEY);
+            }
             finish(row);
+          } else {
+            if (marker.result) throw Error('Missing original recovery');
+            meta.add(1, RECOVERY_KEY);
           }
-          meta.add(1, RECOVERY_KEY);
         } catch { store.transaction.abort(); }
       };
     }).catch(error => {
@@ -73,6 +82,15 @@ export async function recoveryCopies() {
       };
     });
     if (migrated && !rows.some(row => JSON.stringify(row) === JSON.stringify(migrated))) throw Error(conflict);
+    if (migrated) await transaction<void>(db, 'readwrite', (store, meta, _finish, fail) => {
+      const read = store.get(migrated.project.id);
+      read.onsuccess = () => {
+        try {
+          if (JSON.stringify(read.result) !== JSON.stringify(migrated)) throw Error(conflict);
+          meta.put(1, RECOVERY_KEY);
+        } catch (error) { fail(error); }
+      };
+    });
     return rows.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   } finally { db.close(); }
 }
@@ -101,7 +119,11 @@ export class RecoverySession {
       if (row) check(row, id);
       const db = await open();
       try {
-        await transaction<void>(db, 'readwrite', (store, _meta, _finish, fail) => {
+        await transaction<void>(db, 'readwrite', (store, meta, _finish, fail) => {
+          const marker = meta.get(RECOVERY_KEY);
+          marker.onsuccess = () => {
+            if (marker.result && marker.result !== 1) fail(Error('Recovery verification pending'));
+          };
           const current = store.get(id);
           current.onsuccess = () => {
             try {
