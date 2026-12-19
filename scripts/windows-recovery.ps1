@@ -48,7 +48,7 @@ $hook = @'
 '@
 # Provide a deterministic directory instead of opening a modal native picker.
 # Leave the frontend and all file IPC intact.
-$picker = '.plugin(tauri::plugin::Builder::new("dialog").invoke_handler(tauri::generate_handler![open]).build())'
+$picker = '.plugin(tauri::plugin::Builder::<_, ()>::new("dialog").invoke_handler(tauri::generate_handler![open]).build())'
 $selection = '#[tauri::command] fn open() -> String { env!("RHIZO_GARDEN").to_owned() }'
 $anchor = '.plugin(tauri_plugin_dialog::init())'
 if (!$original.Contains($anchor)) { throw 'Missing app entry point' }
