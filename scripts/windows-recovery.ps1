@@ -11,7 +11,18 @@ $old = "$env:RUNNER_TEMP\previous.exe"
 if ((Get-FileHash $old).Hash -ne '2a6ef78dbb297b2042c91f144e4421f0ad34b4df5db9e7aeb15cd5ea9d492cc3') { throw 'Wrong prior setup' }
 $candidate = (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
 $exe = "$install\rhizomaybor-desktop.exe"
-$production = (Get-FileHash src-tauri/target/release/rhizomaybor-desktop.exe).Hash
+# The NSIS payload can differ from the loose executable. Compare with the payload that
+# actually shipped in this setup, independently extracted before the probe.
+$loose = (Get-FileHash src-tauri/target/release/rhizomaybor-desktop.exe).Hash
+function Get-PackagedHash([string]$setup,[string]$folder) {
+    & 7z.exe e "-o$folder" $setup rhizomaybor-desktop.exe | Out-Host
+    if ($LASTEXITCODE) { throw 'Unable to extract installer payload' }
+    return (Get-FileHash "$folder/rhizomaybor-desktop.exe").Hash
+}
+$production = Get-PackagedHash $candidate "$root/new-payload"
+$historical = Get-PackagedHash $old "$root/old-payload"
+Write-Host "Pre-bundle $loose candidate payload $production historical payload $historical"
+if ($production -eq $historical) { throw 'Candidate installer contains unchanged historical executable' }
 # The untouched installer has already been packaged and uploaded. Attach the
 # fixed driver to the local main webview only in this disposable runner build.
 $files = Get-ChildItem out,src-tauri/src -Recurse -File
@@ -60,7 +71,8 @@ function Install-PackageForTest([string]$path) {
     Write-Host "installer $path $((Get-FileHash $path).Hash)"
     Invoke-Setup $path "/S /D=$install"
     $hash = (Get-FileHash $exe).Hash
-    if ($path -eq $candidate -and $hash -ne $production) { throw 'Installer payload mismatch' }
+    $expected = if ($path -eq $candidate) { $production } else { $historical }
+    if ($hash -ne $expected) { throw "Installer payload mismatch. Actual $hash expected $expected" }
     $renderer = $null
     $app = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
     try {
@@ -89,7 +101,9 @@ function Test-Editor([string]$phase) {
     try {
         for ($i=0; $i -lt 180 -and !(Test-Path $result) -and !$app.HasExited; $i++) { Start-Sleep -Milliseconds 500 }
         if (Test-Path $env:RHIZO_TRACE) { Write-Host "Loaded $(Get-Content $env:RHIZO_TRACE)" }
-        if (!(Test-Path $result)) { throw "Missing editor response for $phase" }
+        if (!(Test-Path $result)) {
+            Write-Host "Driver status for $phase $((Test-Path "$root/started-$phase/.rhizomaybor/project.json"))"
+            throw "Missing editor response for $phase" }
         $row = Get-Content $result -Raw | ConvertFrom-Json
         Write-Host "$phase $($row | ConvertTo-Json -Compress)"
         if (!$row.ok) { throw "Editor failure in $phase" }
