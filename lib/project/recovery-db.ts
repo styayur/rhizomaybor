@@ -39,7 +39,7 @@ function transaction<T>(db: IDBDatabase, mode: IDBTransactionMode,
   });
 }
 
-export function recoveryCopies() {
+export async function recoveryCopies() {
   return navigator.locks.request('rhizomaybor.recovery.init', initialize);
 }
 
