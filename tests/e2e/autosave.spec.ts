@@ -53,3 +53,19 @@ test('legacy copy survives migration and explicit discard is durable', async ({ 
   expect(await page.evaluate(() => localStorage.getItem('rhizomaybor.recovery.v1'))).toBe(raw);
   await expect(page.getByText(/Recovered unsaved/)).toHaveCount(0);
 });
+
+test('quota failure leaves the last verified recovery in place', async ({ page }) => {
+  await page.goto('/editor/');
+  const title = page.frameLocator('[data-testid="site-preview"]').locator('h1').first();
+  await title.click();
+  await page.getByLabel('Title').fill('Verified draft');
+  await expect(page.getByText(/autosaved/)).toBeVisible();
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  });
+  await page.getByLabel('Title').fill('Uncommitted draft');
+  await expect(page.getByText(/Storage full. Save a project file/)).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(title).toHaveText('Verified draft');
+});

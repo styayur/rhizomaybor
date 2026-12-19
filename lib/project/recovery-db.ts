@@ -27,14 +27,14 @@ function open() {
 }
 
 function transaction<T>(db: IDBDatabase, mode: IDBTransactionMode,
-  run: (store: IDBObjectStore, meta: IDBObjectStore, finish: (result: T) => void) => void) {
+  run: (store: IDBObjectStore, meta: IDBObjectStore, finish: (result: T) => void, fail: (error: unknown) => void) => void) {
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(['projects', 'meta'], mode);
     let result: T;
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(tx.error ?? Error(conflict));
     try {
-      run(tx.objectStore('projects'), tx.objectStore('meta'), value => { result = value; });
+      run(tx.objectStore('projects'), tx.objectStore('meta'), value => { result = value; }, error => { tx.abort(); reject(error); });
     } catch (error) { tx.abort(); reject(error); }
   });
 }
@@ -101,7 +101,7 @@ export class RecoverySession {
       if (row) check(row, id);
       const db = await open();
       try {
-        await transaction<void>(db, 'readwrite', store => {
+        await transaction<void>(db, 'readwrite', (store, _meta, _finish, fail) => {
           const current = store.get(id);
           current.onsuccess = () => {
             try {
@@ -109,7 +109,7 @@ export class RecoverySession {
               if (current.result?.revision !== revision) throw Error(conflict);
               if (row) store.put(row, id);
               else store.delete(id);
-            } catch { store.transaction.abort(); }
+            } catch (error) { fail(error); }
           };
         });
         const saved = await transaction<Snapshot | undefined>(db, 'readonly', (store, _, finish) => {
