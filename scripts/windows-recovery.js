@@ -75,10 +75,6 @@
         assert(!JSON.stringify(await rows()).includes('Stale write'), 'stale overwrite');
         observations.conflict = 'rejected';
       } else {
-        // Only supply the folder selection. File operations, rendering, save and
-        // website generation run through the shipped editor and Rust commands.
-        api.invoke = (command, args, options) => command === 'plugin:dialog|open'
-          ? Promise.resolve(folder) : invoke(command, args, options);
         if (phase === 'recover') {
           await click('Restore');
           await wait(() => heading()?.textContent.trim() === title, 'crash recovery');

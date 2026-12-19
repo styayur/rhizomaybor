@@ -32,6 +32,7 @@ $driver.Replace('__ROOT__',($root | ConvertTo-Json)).Replace('__DEMO__',(Get-Con
 node --check "$root/fixture.js"
 if ($LASTEXITCODE) { throw 'Invalid qualification fixture' }
 $env:RHIZO_FIXTURE = "$root/fixture.js"
+$env:RHIZO_GARDEN = "$root/garden"
 $env:RHIZO_TRACE = "$root/load.log"
 $entry = (Resolve-Path 'src-tauri/src/lib.rs').Path
 $original = [IO.File]::ReadAllText($entry)
@@ -45,11 +46,15 @@ $hook = @'
             }
         })
 '@
+# Provide a deterministic directory instead of opening a modal native picker.
+# Leave the frontend and all file IPC intact.
+$picker = '.plugin(tauri::plugin::Builder::new("dialog").invoke_handler(tauri::generate_handler![open]).build())'
+$selection = '#[tauri::command] fn open() -> String { env!("RHIZO_GARDEN").to_owned() }'
 $anchor = '.plugin(tauri_plugin_dialog::init())'
 if (!$original.Contains($anchor)) { throw 'Missing app entry point' }
 @{build=@{beforeBuildCommand='node --version'}} | ConvertTo-Json | Set-Content "$root/test.json" -Encoding utf8NoBOM
 try {
-    [IO.File]::WriteAllText($entry,$original.Replace($anchor, $anchor + $hook))
+    [IO.File]::WriteAllText($entry,$original.Replace($anchor, $picker + $hook) + [Environment]::NewLine + $selection)
     node node_modules/@tauri-apps/cli/tauri.js build --no-bundle --config "$root/test.json"
     if ($LASTEXITCODE) { throw 'Driver build failed' }
 } finally { [IO.File]::WriteAllText($entry,$original) }
