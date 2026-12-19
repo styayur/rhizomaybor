@@ -96,10 +96,12 @@ export function EditorShell() {
     const hidden = () => { if (document.visibilityState === 'hidden') flush(); };
     const timeout = window.setTimeout(flush, 900);
     document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', flush);
     return () => {
       active = false;
       window.clearTimeout(timeout);
       document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', flush);
     };
   }, [copies, dirty, session, recoveryError, state.baseline, state.project]);
 
@@ -322,7 +324,7 @@ export function EditorShell() {
     <div className="flex h-screen min-h-[720px] flex-col overflow-hidden bg-[#07090c] text-ink">
       <header className="flex min-h-14 items-center gap-2 border-b border-line bg-bg px-3">
         <div className="mr-2 flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg border border-accent/30 bg-accent/10 font-display text-lg text-accent">R</span><div><p className="font-display text-base leading-tight text-ink">Rhizomaybor</p><p className="font-mono text-[8px] uppercase tracking-[0.18em] text-faint">visual garden editor</p></div></div>
-        <div className="min-w-0 border-l border-line pl-3"><p className="truncate text-xs text-muted">{state.project.name}</p><div className="mt-0.5 flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.14em] text-faint"><span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-400' : 'bg-emerald-400')} />{dirty ? 'Unsaved changes' : 'Saved'}{autosavedAt ? ` · autosaved ${autosavedAt}` : ''}</div></div>
+        <div className="min-w-0 border-l border-line pl-3"><p className="truncate text-xs text-muted">{state.project.name}</p><div className="mt-0.5 flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.14em] text-faint"><span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-400' : 'bg-emerald-400')} />{dirty ? 'Unsaved changes' : 'Saved'}{autosavedAt ? ` · autosaved ${autosavedAt}` : dirty ? ' · recovery unconfirmed' : ''}</div></div>
         <div className="ml-auto hidden items-center gap-1 md:flex">
           <button type="button" className={buttonClass()} onClick={() => dispatch({ type: 'undo' })} disabled={state.past.length === 0} aria-label="Undo">Undo</button>
           <button type="button" className={buttonClass()} onClick={() => dispatch({ type: 'redo' })} disabled={state.future.length === 0} aria-label="Redo">Redo</button>

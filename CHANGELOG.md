@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Verify a prepared revision again after interrupted migration. Surface the unconfirmed edit window and request an early flush on pagehide. Exercise installation and native editor recovery in the Windows Desktop job.
+
 Move recovery to IndexedDB, retain the legacy source, separate projects and report stale or failed saves.
 
 All notable changes are documented here. The project follows Semantic Versioning while it is pre-1.0.

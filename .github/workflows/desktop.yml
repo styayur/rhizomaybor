@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'src-tauri/**'
+      - 'scripts/windows-recovery.*'
       - 'components/editor/**'
       - 'lib/project/**'
       - 'app/editor/**'
@@ -17,6 +18,7 @@ on:
   pull_request:
     paths:
       - 'src-tauri/**'
+      - 'scripts/windows-recovery.*'
       - 'components/editor/**'
       - 'lib/project/**'
       - 'app/editor/**'
@@ -57,3 +59,10 @@ jobs:
           name: rhizomaybor-windows-installer
           path: src-tauri/target/release/bundle/nsis/*
           if-no-files-found: error
+      - name: Fetch previous public release for upgrade qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.5.2 -R styayur/rhizomaybor --pattern Rhizomaybor_0.5.2_x64-setup.exe --output "$env:RUNNER_TEMP/previous.exe"
+      - name: Qualify installer and isolated WebView2 recovery
+        shell: pwsh
+        run: ./scripts/windows-recovery.ps1

@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MPL-2.0
+$ErrorActionPreference = 'Stop'
+if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or !$env:RUNNER_TEMP) {
+    throw 'Use a disposable hosted Windows runner'
+}
+$root = Join-Path $env:RUNNER_TEMP ("rhizo-" + [guid]::NewGuid())
+New-Item $root -ItemType Directory | Out-Null
+$env:WEBVIEW2_USER_DATA_FOLDER = "$root\profile"
+$install = "$root\app"
+$old = "$env:RUNNER_TEMP\previous.exe"
+if ((Get-FileHash $old).Hash -ne '2a6ef78dbb297b2042c91f144e4421f0ad34b4df5db9e7aeb15cd5ea9d492cc3') { throw 'Wrong prior setup' }
+$candidate = (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+$exe = "$install\rhizomaybor-desktop.exe"
+# The NSIS payload can differ from the loose executable. Compare with the payload that
+# actually shipped in this setup, independently extracted before the probe.
+$loose = (Get-FileHash src-tauri/target/release/rhizomaybor-desktop.exe).Hash
+function Get-PackagedHash([string]$setup,[string]$folder) {
+    & 7z.exe e "-o$folder" $setup rhizomaybor-desktop.exe | Out-Host
+    if ($LASTEXITCODE) { throw 'Unable to extract installer payload' }
+    return (Get-FileHash "$folder/rhizomaybor-desktop.exe").Hash
+}
+$production = Get-PackagedHash $candidate "$root/new-payload"
+$historical = Get-PackagedHash $old "$root/old-payload"
+Write-Host "Pre-bundle $loose candidate payload $production historical payload $historical"
+if ($production -eq $historical) { throw 'Candidate installer contains unchanged historical executable' }
+# The untouched installer has already been packaged and uploaded. Attach the
+# fixed driver to the local main webview only in this disposable runner build.
+$files = Get-ChildItem out,src-tauri/src -Recurse -File
+$hashes = $files | Get-FileHash
+$driver = Get-Content scripts/windows-recovery.js -Raw
+$driver.Replace('__ROOT__',($root | ConvertTo-Json)).Replace('__DEMO__',(Get-Content examples/project/rhizomaybor.project.json -Raw)) | Set-Content "$root/fixture.js" -Encoding utf8NoBOM
+node --check "$root/fixture.js"
+if ($LASTEXITCODE) { throw 'Invalid qualification fixture' }
+$env:RHIZO_FIXTURE = "$root/fixture.js"
+$env:RHIZO_GARDEN = "$root/garden"
+$env:RHIZO_TRACE = "$root/load.log"
+$entry = (Resolve-Path 'src-tauri/src/lib.rs').Path
+$original = [IO.File]::ReadAllText($entry)
+$hook = @'
+        .on_page_load(|view, payload| {
+            if view.label() == "main" && payload.url().host_str() == Some("tauri.localhost")
+                && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
+            {
+                std::fs::write(env!("RHIZO_TRACE"), payload.url().path()).unwrap();
+                view.eval(include_str!(env!("RHIZO_FIXTURE"))).unwrap();
+            }
+        })
+'@
+# Provide a deterministic directory instead of opening a modal native picker.
+# Leave the frontend and all file IPC intact.
+$picker = '.plugin(tauri::plugin::Builder::<_, ()>::new("dialog").invoke_handler(tauri::generate_handler![open]).build())'
+$selection = '#[tauri::command] fn open() -> String { env!("RHIZO_GARDEN").to_owned() }'
+$anchor = '.plugin(tauri_plugin_dialog::init())'
+if (!$original.Contains($anchor)) { throw 'Missing app entry point' }
+@{build=@{beforeBuildCommand='node --version'}} | ConvertTo-Json | Set-Content "$root/test.json" -Encoding utf8NoBOM
+try {
+    [IO.File]::WriteAllText($entry,$original.Replace($anchor, $picker + $hook) + [Environment]::NewLine + $selection)
+    node node_modules/@tauri-apps/cli/tauri.js build --no-bundle --config "$root/test.json"
+    if ($LASTEXITCODE) { throw 'Driver build failed' }
+} finally { [IO.File]::WriteAllText($entry,$original) }
+if (Compare-Object $hashes ($files | Get-FileHash) -Property Path,Hash) { throw 'Source mismatch' }
+$probe = (Get-Item src-tauri/target/release/rhizomaybor-desktop.exe).FullName
+Write-Host "Shared inputs=$($hashes.Count) production=$production test=$((Get-FileHash $probe).Hash) profile=$env:WEBVIEW2_USER_DATA_FOLDER"
+function Invoke-Setup([string]$path,[string]$arguments) {
+    $process = Start-Process -FilePath $path -WindowStyle Hidden -ArgumentList $arguments -PassThru
+    if (!$process.WaitForExit(120000) -or $process.ExitCode) { throw "Installer failed $path" }
+    Write-Host "setup $path code=0"
+}
+function Close-EditorForTest($app) {
+    $app.Refresh()
+    Write-Host "Closing PID=$($app.Id) window=$($app.MainWindowHandle) title=$($app.MainWindowTitle)"
+    if ($app.MainWindowHandle -eq [IntPtr]::Zero -or !$app.CloseMainWindow()) { throw 'Missing responsive main window' }
+    if (!$app.WaitForExit(10000)) { throw 'Package did not close' }
+}
+function Install-PackageForTest([string]$path) {
+    Write-Host "installer $path $((Get-FileHash $path).Hash)"
+    Invoke-Setup $path "/S /D=$install"
+    $hash = (Get-FileHash $exe).Hash
+    $expected = if ($path -eq $candidate) { $production } else { $historical }
+    if ($hash -ne $expected) { throw "Installer payload mismatch. Actual $hash expected $expected" }
+    $renderer = $null
+    $app = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+    try {
+        for ($i=0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            $app.Refresh()
+            $wv = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='msedgewebview2.exe'" | Select-Object -First 1
+            if ($wv -and $app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle) {
+                $renderer = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($wv.ProcessId) AND Name='msedgewebview2.exe'" |
+                    Where-Object { $_.CommandLine -like '*--type=renderer*' }
+                if ($renderer) { break }
+            }
+        }
+        if (!$wv -or !$renderer -or $app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Invalid packaged WebView host' }
+        Write-Host "launch $exe $hash PID=$($app.Id) WebView=$($wv.ExecutablePath)"
+    } finally {
+        if (!$app.HasExited) {
+            Close-EditorForTest $app
+        }
+    }
+}
+function Test-Editor([string]$phase) {
+    $phase | Set-Content "$root\rhizomaybor.project.json" -Encoding utf8NoBOM
+    $result = "$root\$phase\.rhizomaybor\project.json"
+    $app = Start-Process -FilePath $probe -WindowStyle Hidden -PassThru
+    try {
+        for ($i=0; $i -lt 180 -and !(Test-Path $result) -and !$app.HasExited; $i++) { Start-Sleep -Milliseconds 500 }
+        if (Test-Path $env:RHIZO_TRACE) { Write-Host "Loaded $(Get-Content $env:RHIZO_TRACE)" }
+        if (!(Test-Path $result)) {
+            Write-Host "Driver status for $phase $((Test-Path "$root/started-$phase/.rhizomaybor/project.json"))"
+            throw "Missing editor response for $phase" }
+        $row = Get-Content $result -Raw | ConvertFrom-Json
+        Write-Host "$phase $($row | ConvertTo-Json -Compress)"
+        if (!$row.ok) { throw "Editor failure in $phase" }
+    } finally {
+        if (!$app.HasExited) {
+            if ($phase -eq 'edit') { $app.Kill() } else { Close-EditorForTest $app }
+            if (!$app.WaitForExit(10000)) { throw 'Editor did not exit' }
+        }
+        Start-Sleep -Seconds 2
+    }
+}
+Install-PackageForTest $old
+Test-Editor 'legacy'
+Install-PackageForTest $candidate
+Test-Editor 'edit'
+Test-Editor 'recover'
+if (!(Test-Path "$root/garden/dist/index.html")) { throw 'Missing static website' }
+Invoke-Setup "$install\uninstall.exe" '/S'
+for ($i=0; $i -lt 50 -and (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 400 }
+if (Test-Path $exe) { throw 'Uninstall failed' }
+Install-PackageForTest $candidate
+Test-Editor 'read'
