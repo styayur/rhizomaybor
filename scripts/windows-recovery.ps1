@@ -34,25 +34,35 @@ function Invoke-Setup([string]$path,[string]$arguments) {
     if (!$process.WaitForExit(120000) -or $process.ExitCode) { throw "Installer failed $path" }
     Write-Host "setup $path code=0"
 }
+function Close-EditorForTest($app) {
+    $app.Refresh()
+    Write-Host "Closing PID=$($app.Id) window=$($app.MainWindowHandle) title=$($app.MainWindowTitle)"
+    if ($app.MainWindowHandle -eq [IntPtr]::Zero -or !$app.CloseMainWindow()) { throw 'Missing responsive main window' }
+    if (!$app.WaitForExit(10000)) { throw 'Package did not close' }
+}
 function Install-PackageForTest([string]$path) {
     Write-Host "installer $path $((Get-FileHash $path).Hash)"
     Invoke-Setup $path "/S /D=$install"
     $hash = (Get-FileHash $exe).Hash
     if ($path -eq $candidate -and $hash -ne $production) { throw 'Installer payload mismatch' }
+    $renderer = $null
     $app = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
     try {
         for ($i=0; $i -lt 60; $i++) {
             Start-Sleep -Milliseconds 500
             $app.Refresh()
             $wv = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) AND Name='msedgewebview2.exe'" | Select-Object -First 1
-            if ($wv -and $app.MainWindowHandle) { break }
+            if ($wv -and $app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle) {
+                $renderer = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($wv.ProcessId) AND Name='msedgewebview2.exe'" |
+                    Where-Object { $_.CommandLine -like '*--type=renderer*' }
+                if ($renderer) { break }
+            }
         }
-        if (!$wv -or !$app.MainWindowHandle) { throw 'Invalid packaged WebView host' }
+        if (!$wv -or !$renderer -or $app.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Invalid packaged WebView host' }
         Write-Host "launch $exe $hash PID=$($app.Id) WebView=$($wv.ExecutablePath)"
     } finally {
         if (!$app.HasExited) {
-            $null = $app.CloseMainWindow()
-            if (!$app.WaitForExit(10000)) { throw 'Package did not close' }
+            Close-EditorForTest $app
         }
     }
 }
@@ -67,7 +77,7 @@ function Test-Editor([string]$phase) {
         if (!$row.ok) { throw "Editor failure in $phase" }
     } finally {
         if (!$app.HasExited) {
-            if ($phase -eq 'edit') { $app.Kill() } else { $null = $app.CloseMainWindow() }
+            if ($phase -eq 'edit') { $app.Kill() } else { Close-EditorForTest $app }
             if (!$app.WaitForExit(10000)) { throw 'Editor did not exit' }
         }
         Start-Sleep -Seconds 2
