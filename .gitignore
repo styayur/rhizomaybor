@@ -42,3 +42,6 @@ src-tauri/gen/
 
 # Rebuilt MIT Muya workspace outputs; source and declaration inventory are tracked.
 /vendor/muya-core/lib/generated/
+
+# Local export staging (never reuse release-samples, which holds published evidence)
+/release-output/

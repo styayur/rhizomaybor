@@ -42,7 +42,7 @@ Confirm `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` exist in the private 
 
 ## Wrangler authentication fails
 
-For local use, run `npx wrangler login`. In CI, verify the two Cloudflare secrets rather than using interactive login.
+For local use, run `npx wrangler@4 login`. Pin the major because the repository no longer carries Wrangler as a dependency. In CI, verify the two Cloudflare secrets rather than using interactive login.
 
 ## GitHub Actions secret missing
 

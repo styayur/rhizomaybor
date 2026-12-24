@@ -1,12 +1,18 @@
 # Rhizomaybor
 
-可视化编辑个人网站和数字花园。用 Muya 编辑内容、排列组件，导出独立静态网站。在线版和桌面版共用项目格式，无需账户或后台。
+面向个人网站与数字花园的可视化编辑器。排列组件、用 Muya 写作，然后导出独立静态网站。在线版和桌面版共用一套项目格式，无需账户或后台。
 
-[用户指南](docs/user-guide.md) · [下载 0.5.2](https://github.com/styayur/rhizomaybor/releases/tag/v0.5.2) · [English](README.md)
+## 开始使用
+
+- **[打开在线编辑器](https://styayur.github.io/rhizomaybor/editor/)** —— 产品入口。完全在浏览器中运行，内容不会上传到任何地方。
+- **[下载 Windows 桌面版](https://github.com/styayur/rhizomaybor/releases/latest)** —— 使用本地项目文件夹。见[桌面指南](docs/desktop.md)。
+- **[示例网站](https://styayur.github.io/rhizomaybor/)** —— 用 Rhizomaybor 构建并发布示例花园，是*产物*而不是编辑器。
+
+[用户指南](docs/user-guide.md) · [English](README.md)
 
 ![Rhizomaybor 可视化编辑器](docs/assets/editor.png)
 
-## 本地编辑
+## 本地运行编辑器
 
 使用 Node.js 22 和 npm 10+，启动后在本地地址打开 `/editor/`。
 
@@ -26,45 +32,48 @@ node scripts/serve-static.mjs out-project 4174
 
 生成站点包含自己的 HTML、CSS 和本地运行文件，不依赖 Rhizomaybor、Next.js 或生产服务器应用。独立构建不执行 MDX 组件；导出前可用源码模式检查并转换为受支持的静态 HTML。
 
-用 `npm run export:project` 导出可编辑的 7z 项目，可能包含私有内容。公开发布请使用 `npm run export:website` 并检查归档。
+编辑器提供两种导出意图：**Save Project**（可编辑 7z，保留草稿与私有内容，可重新导入）与 **Publish Website**（仅发布内容，标准 ZIP 或 7z）。命令行：
+
+```bash
+npm run export:project                                     # 可编辑 7z，可能包含私有内容
+npm run export:website                                     # 发布网站，7z
+npm run export:website -- --format zip                     # 发布网站，ZIP
+```
+
+发布前请检查归档内容。
 
 ## 隐私与发布边界
 
-公开网站构建会：
+在线编辑器把项目保存在你的浏览器中，只写入你选择的文件。它没有后台，也没有仓库写入权限：GitHub Pages 无法把修改推回仓库，因此 Rhizomaybor 使用明确的本地导入/导出流程。
 
-1. 只接受旧内容契约中的 `published/`；
+网站导出只包含已发布的页面、章节、文档与资源。草稿和私有记录会被排除，并列在 manifest 的 `excluded` 中，便于确认省略了哪些内容。内容中的脚本会被清理。
+
+旧内容契约的公开静态构建还会：
+
+1. 只接受 `published/` 内容；
 2. 要求 frontmatter 状态与目录一致；
-3. 排除草稿和私有项目记录；
-4. 从公开静态产物中移除 admin 与 API 路由；
-5. 扫描私有 canary、密钥、本地路径、source map 和禁止路由。
+3. 从公开产物中移除 admin 与 API 路由；
+4. 扫描私有 canary、密钥、本地路径、source map 和禁止路由。
 
 不要把秘密放入 `NEXT_PUBLIC_*` 环境变量，它们会进入客户端可见输出。
 
-GitHub Pages 不能直接把任意修改写回仓库。Rhizomaybor 因此使用明确的本地导入/导出流程，不会假装静态编辑器拥有仓库写入权限。
-
 ## 文档
 
-- [架构](docs/architecture.md)
-- [项目模式](docs/project-schema.md)
-- [用户指南](docs/user-guide.md)
-- [迁移指南](docs/migration.md)
-- [桌面指南](docs/desktop.md)
-- [导出格式](docs/export-format.md)
-- [MarkText 与 Muya 集成](docs/marktext-integration.md)
-- [旧内容模式](docs/content-schema.md)
-- [安全模型](docs/security-model.md)
-- [第三方声明](docs/third-party-notices.md)
-- [测试报告](docs/test-report.md)
+产品：[用户指南](docs/user-guide.md) · [桌面指南](docs/desktop.md) · [导出格式](docs/export-format.md)
+
+构建与部署：[自定义](docs/customisation.md) · [私有内容](docs/private-content.md) · [Cloudflare Pages](docs/deployment-cloudflare.md) · [故障排查](docs/troubleshooting.md)
+
+参考：[架构](docs/architecture.md) · [项目模式](docs/project-schema.md) · [迁移指南](docs/migration.md) · [MarkText 与 Muya 集成](docs/marktext-integration.md) · [旧内容模式](docs/content-schema.md) · [安全模型](docs/security-model.md) · [第三方声明](docs/third-party-notices.md) · [v0.5.0 验证记录](docs/test-report.md)
+
+发行记录：[变更日志](CHANGELOG.md) · [v0.5.0](docs/release-v0.5.0.md) · [v0.5.1](docs/release-v0.5.1.md)
 
 ## 已知限制
 
 - 独立网站生成器不执行 MDX 组件。
-- 可视化组件集有意小于任意 HTML/CSS。
-- 不支持的 HTML 结构使用源码编辑，不承诺完全视觉保真。
+- 可视化组件集有意小于任意 HTML/CSS；不支持的结构改用源码编辑。
 - 在线编辑器不能直接保存到 Git 仓库。
-- 未提供代码签名环境时，桌面安装包未签名。
+- 桌面安装包未签名，Windows 会显示 SmartScreen 提示。见 [docs/desktop.md](docs/desktop.md)。
 - GitHub Pages 部署需要仓库 Pages 环境允许 Actions 部署。
-- 如果桌面打包或任何必要外部部署检查仍未验证，应发布准确的候选版本。
 
 ## 许可证
 

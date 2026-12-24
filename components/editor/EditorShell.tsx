@@ -154,8 +154,8 @@ export function EditorShell() {
     try {
       let text: string;
       if (/\.7z$/i.test(file.name)) {
-        const { extract7zArchive, textFromExtracted } = await import('@/lib/project/archive');
-        const extracted = await extract7zArchive(new Uint8Array(await file.arrayBuffer()));
+        const { extractArchive, textFromExtracted } = await import('@/lib/project/archive');
+        const extracted = await extractArchive(new Uint8Array(await file.arrayBuffer()));
         text = textFromExtracted(extracted, 'rhizomaybor.project.json') ?? '';
         if (!text) throw new Error('The 7z archive does not contain rhizomaybor.project.json.');
       } else {
@@ -315,9 +315,14 @@ export function EditorShell() {
 
   const openStandalonePreview = () => {
     const page = state.project.pages.find((item) => item.id === pageId) ?? state.project.pages[0];
+    // The preview renders every publication state so drafts stay readable while editing;
+    // website export is publicOnly, so say so rather than implying the two match.
+    const withheld = state.project.pages.filter((item) => item.status !== 'published').length
+      + state.project.contentDocuments.filter((item) => item.status !== 'published').length;
     const html = renderHtmlShell(state.project, page, renderPage(state.project, page, { sanitize: sanitizeBrowserHtml, publicOnly: false, editable: false }));
     const blob = new Blob([html], { type: 'text/html' });
     window.open(URL.createObjectURL(blob), '_blank', 'noopener,noreferrer');
+    notify(withheld ? `Preview shows all ${withheld} draft/private record(s); website export publishes only "Published" ones.` : 'Preview matches the website export.');
   };
 
   return (
@@ -336,7 +341,7 @@ export function EditorShell() {
         <button type="button" data-testid="save-project" className={buttonClass(!!dirty)} onClick={() => void save()}>Save</button>
         <button type="button" className={buttonClass()} onClick={openStandalonePreview}>Preview</button>
         <button type="button" className={buttonClass()} onClick={() => void buildSite()}>Build</button>
-        <button type="button" data-testid="open-export" className="inline-flex h-8 items-center rounded-md bg-accent px-3 font-mono text-[9px] uppercase tracking-[0.12em] text-bg" onClick={() => setShowExport(true)}>Export .7z</button>
+        <button type="button" data-testid="open-export" className="inline-flex h-8 items-center rounded-md bg-accent px-3 font-mono text-[9px] uppercase tracking-[0.12em] text-bg" onClick={() => setShowExport(true)}>Export</button>
         <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={(event) => event.target.files?.[0] && void importFile(event.target.files[0])} />
       </header>
 

@@ -2,11 +2,14 @@ import { PROJECT_VERSION, SCHEMA_VERSION, type ExportManifest, type SiteProject 
 import { buildStandaloneSite, type GeneratedFile } from './render-site';
 import type { HtmlSanitizer } from './content';
 import { assertValidProject } from './validation';
+import type { ArchiveFormat } from './archive';
 
 export type ArchiveMode = 'project' | 'website';
+export type { ArchiveFormat };
 
 export type ExportPlan = {
   mode: ArchiveMode;
+  format: ArchiveFormat;
   files: GeneratedFile[];
   manifest: ExportManifest;
   suggestedFilename: string;
@@ -17,6 +20,8 @@ export type ArchiveResult = {
   filename: string;
   manifest: ExportManifest;
 };
+
+export type ExportStage = 'checking' | 'packing' | 'writing';
 
 function toBytes(content: string | Uint8Array): Uint8Array {
   return typeof content === 'string' ? new TextEncoder().encode(content) : content;
@@ -47,6 +52,7 @@ export async function createExportPlan(
   mode: ArchiveMode,
   sanitize: HtmlSanitizer,
   now = new Date(),
+  format: ArchiveFormat = '7z',
 ): Promise<ExportPlan> {
   assertValidProject(project, { forExport: mode });
 
@@ -164,9 +170,10 @@ export async function createExportPlan(
 
   return {
     mode,
+    format,
     files,
     manifest,
-    suggestedFilename: `rhizomaybor-${project.slug}-${mode}-${timestampSlug(now)}.7z`,
+    suggestedFilename: `rhizomaybor-${project.slug}-${mode}-${timestampSlug(now)}.${format}`,
   };
 }
 
@@ -174,9 +181,16 @@ export async function exportProjectArchive(
   project: SiteProject,
   mode: ArchiveMode,
   sanitize: HtmlSanitizer,
+  format: ArchiveFormat = '7z',
+  onStage?: (stage: ExportStage, detail: { files: number }) => Promise<void> | void,
 ): Promise<ArchiveResult> {
-  const plan = await createExportPlan(project, mode, sanitize);
-  const { create7zArchive } = await import('./archive');
-  const bytes = await create7zArchive(plan.files, plan.suggestedFilename);
+  await onStage?.('checking', { files: 0 });
+  const plan = await createExportPlan(project, mode, sanitize, new Date(), format);
+  await onStage?.('packing', { files: plan.files.length });
+  const { createArchive } = await import('./archive');
+  // The WASM compressor runs synchronously, so release a frame before it blocks the thread.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await onStage?.('writing', { files: plan.files.length });
+  const bytes = await createArchive(plan.files, plan.format);
   return { bytes, filename: plan.suggestedFilename, manifest: plan.manifest };
 }

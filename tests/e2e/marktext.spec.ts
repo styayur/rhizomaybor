@@ -81,6 +81,37 @@ test('visual typing reaches source, applied project, autosave recovery and JSON 
   expect(pageErrors).toEqual([]);
 });
 
+test('Chinese IME composition and CJK markdown survive the visual/source round-trip', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.goto('/editor/');
+  await page.getByTestId('left-content-tab').click();
+  await page.getByTestId('document-doc-post-building-a-garden').click();
+  const source = '# 数字花园 · 构建笔记\n\n写给\u201c自己\u201d的句子：强调 **重要**、行内 `npm run build`、链接 [首页](/)。\n\n- 第一项，含逗号\n- 第二项：冒号\n';
+  await editVisualSource(page, source);
+  await expect(page.locator('.marktext-editor h1')).toContainText('数字花园 · 构建笔记');
+  await expect(page.locator('.marktext-editor strong').first()).toContainText('重要');
+  const cdp = await page.context().newCDPSession(page);
+  const heading = page.locator('.marktext-editor h1');
+  await heading.click();
+  await page.keyboard.press('End');
+  await cdp.send('Input.imeSetComposition', { text: '草稿', selectionStart: 2, selectionEnd: 2 });
+  await expect(heading.locator('.mu-plain-text')).toContainText('草稿');
+  await cdp.send('Input.insertText', { text: '草稿' });
+  await expect(heading.locator('.mu-plain-text')).toHaveText('数字花园 · 构建笔记草稿');
+  await page.getByTestId('content-mode-source').click();
+  const sourceEditor = page.getByTestId('content-source-editor');
+  await expect(sourceEditor).toHaveValue(new RegExp('# 数字花园 · 构建笔记草稿'));
+  const edited = await sourceEditor.inputValue();
+  expect(edited.match(/草稿/g)).toHaveLength(1);
+  expect(edited).toContain('写给\u201c自己\u201d的句子：');
+  expect(edited).toContain('**重要**');
+  expect(edited).toContain('`npm run build`');
+  expect(edited).toContain('[首页](/)');
+  expect(edited).toContain('- 第一项，含逗号');
+  expect(pageErrors).toEqual([]);
+});
+
 test('untrusted Mermaid charts stay bounded and cannot pollute the editor realm', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/editor/');

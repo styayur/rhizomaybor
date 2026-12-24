@@ -59,7 +59,11 @@ function safeArchivePath(path: string) {
   return normalized;
 }
 
-export async function create7zArchive(files: ArchiveFile[], _filename = 'archive.7z'): Promise<Uint8Array> {
+export type ArchiveFormat = '7z' | 'zip';
+
+const archiveSuffix: Record<ArchiveFormat, string> = { '7z': '7z', zip: 'zip' };
+
+export async function createArchive(files: ArchiveFile[], format: ArchiveFormat = '7z'): Promise<Uint8Array> {
   const SevenZip = await getSevenZipFactory();
   const sevenZip = await SevenZip({ noInitialRun: true, print: () => {}, printErr: () => {} });
   const root = '/rhizomaybor-project';
@@ -73,10 +77,12 @@ export async function create7zArchive(files: ArchiveFile[], _filename = 'archive
     sevenZip.FS.writeFile(absolute, toBytes(file.content));
   }
 
+  // Both containers come from the same pinned 7-Zip WASM build, so a ZIP shares the
+  // path-safety above and never becomes a second, unchecked publishing route.
+  const archivePath = `/rhizomaybor.${archiveSuffix[format]}`;
   sevenZip.FS.chdir(root);
-  sevenZip.callMain(['a', '-t7z', '-mx=5', '/rhizomaybor.7z', '.']);
-  const archive = sevenZip.FS.readFile('/rhizomaybor.7z');
-  return new Uint8Array(archive);
+  sevenZip.callMain(['a', `-t${format}`, '-mx=5', archivePath, '.']);
+  return new Uint8Array(sevenZip.FS.readFile(archivePath));
 }
 
 export type ExtractedArchiveFile = {
@@ -84,11 +90,11 @@ export type ExtractedArchiveFile = {
   bytes: Uint8Array;
 };
 
-export async function extract7zArchive(archiveBytes: Uint8Array): Promise<ExtractedArchiveFile[]> {
+export async function extractArchive(archiveBytes: Uint8Array): Promise<ExtractedArchiveFile[]> {
   const SevenZip = await getSevenZipFactory();
   const sevenZip = await SevenZip({ noInitialRun: true, print: () => {}, printErr: () => {} });
   const root = '/rhizomaybor-extract';
-  const archivePath = '/rhizomaybor-input.7z';
+  const archivePath = '/rhizomaybor-input';
   sevenZip.FS.mkdir(root);
   sevenZip.FS.writeFile(archivePath, archiveBytes);
   sevenZip.callMain(['x', archivePath, `-o${root}`, '-y']);

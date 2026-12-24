@@ -69,17 +69,21 @@ The header shows dirty state and last autosave time. Browser autosave and recove
 - a `.json` SiteProject;
 - a genuine `.7z` editable project archive containing `rhizomaybor.project.json`.
 
-**Export .7z** offers:
+**Export** offers two intents:
 
-- editable project archive;
-- publishable website archive.
+- **Save Project** — the editable `.7z` archive, which keeps drafts and private notes and is the format Import reads back;
+- **Publish Website** — a deployable static site, as a standard `.zip` or as `.7z`, containing published content only.
 
-Both are validated before creation. The publishable archive omits draft/private pages, sections, documents and assets.
+Both are validated before creation. The publishable archive omits draft/private pages, sections, documents and assets, and both website containers are built from the same file plan, so they hold identical content.
+
+While an archive is being written the dialog reports progress and can be cancelled; `Esc` cancels a running export and otherwise closes the dialog, returning focus to the **Export** button.
 
 ## Keyboard and mouse guidance
 
 - Click: select a supported item.
 - Drag: reorder within supported containers.
-- Undo/Redo: restore model history.
+- Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y: undo and redo model history.
+- Ctrl/Cmd+S: save the project.
+- Esc: close the open dialog, or cancel an export in progress.
 - Preview: open a standalone browser preview of the current page.
 - Build: desktop mode writes generated site files into `dist/` beneath the selected project directory.

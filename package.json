@@ -1,6 +1,6 @@
 {
   "name": "rhizomaybor",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": false,
   "description": "A reusable, constrained visual editor and static website builder for digital gardens and personal sites.",
   "scripts": {
@@ -66,7 +66,6 @@
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@tauri-apps/cli": "^2.12.4",
-    "@types/katex": "^0.16.8",
     "@types/node": "^26.6.12",
     "@types/plantuml-encoder": "^1.4.2",
     "@types/prismjs": "^1.26.6",
@@ -81,8 +80,7 @@
     "tsx": "^4.23.16",
     "typescript": "^5.6.3",
     "vite": "^8.3.8",
-    "vitest": "^4.1.12",
-    "wrangler": "^4.160.1"
+    "vitest": "^4.1.12"
   },
   "license": "MPL-2.0",
   "repository": {

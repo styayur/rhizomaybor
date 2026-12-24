@@ -10,7 +10,7 @@ Back up JSON independently before upgrades. A downgrade sees only the old snapsh
 
 ## Validation
 
-Use npm run build:example, then npm run test:e2e. The autosave and MarkText suites exercise actual edits, JSON, reload, two writers, project isolation, legacy migration and discard. Windows Chromium 1260 module probe using examples/project/rhizomaybor.project.json plus metadata.body. One run in ms. Old timings measure JSON and LocalStorage with a short baseline. New timings include validation and independent readback.
+Use npm run build:example, then npm run test:e2e. The autosave and MarkText suites exercise actual edits, JSON, reload, two writers, project isolation, legacy migration and discard. Windows Chromium probe over examples/project/rhizomaybor.project.json plus metadata.body; each figure below is a single run in milliseconds. Old timings measure JSON and LocalStorage with a short baseline. New timings include validation and independent readback.
 
 |Record characters|Old autosave / read|First migration|New autosave / reopen|
 |---|---|---|---|
