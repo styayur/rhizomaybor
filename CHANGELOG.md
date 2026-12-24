@@ -20,13 +20,15 @@ All notable changes are documented here. The project follows Semantic Versioning
 - The Desktop workflow runs on every `main` push so a release always carries its own `windows` gate; pull requests keep the path filter.
 - Archive paths are normalised before the duplicate guard, so a `.` segment can no longer hide an entry that overwrites another on extraction.
 - The desktop export writes into the project directory the editor already remembers and asks for a folder only on the first write.
-- `npm run verify:7z` names the missing extractor and its install command instead of a raw `ENOENT`, and no longer reports a ZIP round-trip as `7z`.
+- `npm run verify:7z` names the missing extractor and its install command instead of a raw `ENOENT`, and no longer reports a ZIP round-trip as `7z`. The archive unit tests share one extractor helper that tells a missing tool apart from an unreadable archive.
 - Project validation failures now name the offending paths in the thrown message.
+- The `postcss-selector-parser` override is raised to the patched 6.1.6, which is also why Dependabot could not open the fix itself.
 
 ### Fixed
 
 - Publishing from the desktop dialog no longer opens a folder picker on every export.
 - `docs/desktop.md` described recovery as local-storage based; recovery copies live in IndexedDB.
+- A public build interrupted before its restore step parked `app/admin` and `app/api` under `.build/`, and the next build deleted that copy, leaving the working tree with unexplained source deletions. The parked routes are now reclaimed, and a genuine conflict stops the build with instructions instead of overwriting either tree.
 - `package-lock.json` still carried the 0.5.2 version that the 0.5.3 release shipped, so an installed
   copy reported the previous release. The Release workflow now compares that field against
   `package.json` and `src-tauri/Cargo.toml` before it publishes.
@@ -34,7 +36,6 @@ All notable changes are documented here. The project follows Semantic Versioning
 ### Removed
 
 - The hardcoded previous release tag and the baked-in previous installer hash left the Desktop workflow; both are derived from the published releases now.
-- Raised the `postcss-selector-parser` override to the patched 6.1.6, which is also why Dependabot could not open the fix itself.
 
 ## [0.5.3] - 2026-12-24
 

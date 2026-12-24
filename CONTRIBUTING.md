@@ -29,7 +29,7 @@ The archive tests extract the shipped `.7z` and `.zip` files with an independent
 | Debian / Ubuntu | `sudo apt-get install -y p7zip-full 7zip` |
 | macOS | `brew install p7zip` |
 
-Without it those tests stop with an explicit "no independent extractor" message instead of reporting an application failure. CI installs the tool before running them.
+Without it those tests stop with an explicit "no independent extractor" message instead of reporting an application failure. An existing copy elsewhere works too: put its folder on `PATH`. CI installs the tool before running them.
 
 ## Releasing
 
