@@ -1,12 +1,54 @@
 # Changelog
 
+All notable changes are documented here. The project follows Semantic Versioning while it is pre-1.0.
+
 ## Unreleased
 
-Verify a prepared revision again after interrupted migration. Surface the unconfirmed edit window and request an early flush on pagehide. Exercise installation and native editor recovery in the Windows Desktop job.
+## [0.5.3] - 2026-12-24
 
-Move recovery to IndexedDB, retain the legacy source, separate projects and report stale or failed saves.
+### Added
 
-All notable changes are documented here. The project follows Semantic Versioning while it is pre-1.0.
+- Kept verified editor recovery copies per project in IndexedDB and retained the legacy source.
+- Separated project records and reported stale or failed saves.
+- Exercised installation and native editor recovery in the Windows Desktop job.
+- Added a standard ZIP publish option beside the website 7z, built from the same export plan.
+- Added prominent online-editor, desktop-download and example-site entries at the top of both READMEs.
+- Added a Chinese input-method and CJK Markdown fidelity regression for the visual editor.
+- Added release-workflow checks that extract the website ZIP independently and diff it against the website 7z.
+- Added unsigned-installer guidance covering SmartScreen, Mark-of-the-Web and checksum verification.
+
+### Changed
+
+- Split the export dialog into Save Project and Publish Website intents with per-intent warnings.
+- Moved WASM, manifest and schema prose behind an expandable technical-details disclosure.
+- Relabelled the header action from "Export .7z" to "Export" and stated which records a preview withholds.
+- Documented the export intents in the user guide and both READMEs, including the shared publication boundary.
+
+### Fixed
+
+- Verified a prepared revision again after an interrupted migration.
+- Surfaced the unconfirmed edit window and requested an early flush on pagehide.
+- Cancelled exports now report that nothing was written instead of leaving the dialog silent.
+- The export dialog traps Tab focus, closes on Escape and restores focus to the triggering control.
+- Long export errors scroll inside the dialog instead of overflowing small windows.
+- Default export output moved from `release-samples` to the ignored `release-output`, so following the README no longer overwrites published evidence.
+- Pinned the documented Cloudflare `npx wrangler` calls to major version 4 after removing the unused dependency.
+
+### Removed
+
+- Deleted the unused `wrangler` devDependency and the stale `@types/katex` types, which KaTeX 0.19.1 ships itself.
+- Deleted `site.config.example.ts`, a byte-identical duplicate of `site.config.ts` with no references.
+
+## [0.5.2] - 2026-12-15
+
+### Changed
+
+- Prepared the visual editor renderer for DOMPurify 3.5.1.
+- Pinned the Rust toolchain used by the desktop build.
+
+### Release
+
+- Synchronized npm and Windows desktop package versions at 0.5.2.
 
 ## [0.5.1] - 2026-12-03
 

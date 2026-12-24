@@ -20,7 +20,9 @@ const requestedFormat = args.includes('--format') ? args[args.indexOf('--format'
 if (requestedFormat !== '7z' && requestedFormat !== 'zip') throw new Error('--format must be 7z or zip');
 const format: ArchiveFormat = requestedFormat;
 const projectPath = value('project', path.join(ROOT, 'examples', 'project', 'rhizomaybor.project.json'));
-const outputDirectory = value('output', path.join(ROOT, 'release-samples'));
+// Defaults to a scratch directory: the sweep below deletes prior same-mode archives, and
+// release-samples/ holds published evidence that a README-driven run must never overwrite.
+const outputDirectory = value('output', path.join(ROOT, 'release-output'));
 async function main() {
   const project = migrateProject(JSON.parse(fs.readFileSync(projectPath, 'utf8'))).project;
   const plan = await createExportPlan(project, mode, sanitizeServerHtml, new Date(), format);
