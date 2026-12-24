@@ -106,8 +106,23 @@ describe('publication boundary and 7z export', () => {
     expect(zipFiles).toContain('export-manifest.json');
     expect(zipFiles).not.toContain('rhizomaybor.project.json');
     for (const file of zipFiles) {
+      const zipBytes = fs.readFileSync(path.join(zipDir, file));
+      const sevenZipBytes = fs.readFileSync(path.join(sevenZipDir, file));
+      if (file === 'export-manifest.json') {
+        // Each export run stamps its own createdAt, so compare the manifest with that one
+        // field removed. Everything else, including the SHA-256 inventory and the excluded
+        // audit trail, has to match or the two containers did not share one export plan.
+        const withoutCreatedAt = (bytes: Buffer) => {
+          const manifest = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+          expect(typeof manifest.createdAt, 'export manifest has no createdAt').toBe('string');
+          delete manifest.createdAt;
+          return JSON.stringify(manifest, Object.keys(manifest).sort());
+        };
+        expect(withoutCreatedAt(zipBytes)).toEqual(withoutCreatedAt(sevenZipBytes));
+        continue;
+      }
       expect(
-        fs.readFileSync(path.join(zipDir, file)).equals(fs.readFileSync(path.join(sevenZipDir, file))),
+        zipBytes.equals(sevenZipBytes),
         `content differs for ${file}`,
       ).toBe(true);
     }

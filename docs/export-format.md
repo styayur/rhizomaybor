@@ -69,7 +69,7 @@ The test suite:
 3. extracts with an independently installed archive tool;
 4. verifies the manifest exists;
 5. verifies every manifest inventory path exists and its byte size matches;
-6. verifies the website ZIP and website 7z extract to the same paths with byte-identical content;
+6. verifies the website ZIP and website 7z extract to the same paths with byte-identical content, apart from the manifest `createdAt` stamp of each run;
 7. checks that `index.html` exists for website mode;
 8. rebuilds a website from an extracted editable project;
 9. checks draft/private canaries are absent from website exports.

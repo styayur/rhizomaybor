@@ -75,9 +75,21 @@ jobs:
           mkdir -p compare/zip compare/7z
           7z x "$zip_archive" -ocompare/zip -y >/dev/null
           7z x "$seven_archive" -ocompare/7z -y >/dev/null
-          (cd compare/zip && find . -type f -exec sha256sum {} + | sort) > sums-zip.txt
-          (cd compare/7z && find . -type f -exec sha256sum {} + | sort) > sums-7z.txt
+          (cd compare/zip && find . -type f ! -name export-manifest.json -exec sha256sum {} + | sort) > sums-zip.txt
+          (cd compare/7z && find . -type f ! -name export-manifest.json -exec sha256sum {} + | sort) > sums-7z.txt
           diff sums-zip.txt sums-7z.txt
+          node -e '
+            const fs = require("node:fs");
+            const compare = (file) => {
+              const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+              if (typeof manifest.createdAt !== "string") throw new Error(`${file} has no createdAt`);
+              delete manifest.createdAt;
+              return JSON.stringify(manifest, Object.keys(manifest).sort());
+            };
+            if (compare("compare/zip/export-manifest.json") !== compare("compare/7z/export-manifest.json")) {
+              throw new Error("website ZIP and 7z manifests differ beyond createdAt");
+            }
+          '
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # originally v7, v7.0.2
         with:
           name: rhizomaybor-web-release

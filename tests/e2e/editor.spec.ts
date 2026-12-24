@@ -121,8 +121,21 @@ test('publishes a website ZIP whose content matches the website 7z', async ({ pa
   expect(zipFiles).toContain('export-manifest.json');
   expect(zipFiles).not.toContain('rhizomaybor.project.json');
   for (const file of zipFiles) {
+    const zipBytes = fs.readFileSync(path.join(zipOut, file));
+    const sevenZipBytes = fs.readFileSync(path.join(sevenZipOut, file));
+    if (file === 'export-manifest.json') {
+      // The two downloads are stamped seconds apart, so only createdAt may differ.
+      const withoutCreatedAt = (bytes: Buffer) => {
+        const manifest = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+        expect(typeof manifest.createdAt, 'export manifest has no createdAt').toBe('string');
+        delete manifest.createdAt;
+        return JSON.stringify(manifest, Object.keys(manifest).sort());
+      };
+      expect(withoutCreatedAt(zipBytes)).toEqual(withoutCreatedAt(sevenZipBytes));
+      continue;
+    }
     expect(
-      fs.readFileSync(path.join(zipOut, file)).equals(fs.readFileSync(path.join(sevenZipOut, file))),
+      zipBytes.equals(sevenZipBytes),
       `content differs for ${file}`,
     ).toBe(true);
   }
