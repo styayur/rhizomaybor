@@ -32,11 +32,33 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
           test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
           test "v$(node -p "require('./src-tauri/tauri.conf.json').version")" = "$GITHUB_REF_NAME"
+          # The lockfile carries its own copy of the package version, and it drifts silently
+          # unless checked, which makes an installed build report the previous release.
+          test "$(node -p "require('./package-lock.json').version")" = "$(node -p "require('./package.json').version")"
+          test "$(node -p "require('./package-lock.json').packages[''].version")" = "$(node -p "require('./package.json').version")"
+          test "$(awk -F'"' '/^version = / { print $2; exit }' src-tauri/Cargo.toml)" = "${GITHUB_REF_NAME#v}"
           tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '.[].tag_name')
           if grep -Fxq -- "$GITHUB_REF_NAME" <<< "$tags"; then exit 1; fi
-          checks=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --paginate --jq '.check_runs[] | select(.conclusion == "success") | .name')
-          grep -Fxq verify <<< "$checks"
-          grep -Fxq windows <<< "$checks"
+          # A tag can be pushed while the branch pipeline is still running. Wait for the checks
+          # on this exact commit instead of failing a release that only needs a few more minutes,
+          # and never accept a green check recorded against an older commit.
+          deadline=$((SECONDS + 1800))
+          while :; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --paginate \
+              --jq '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion // "")"' || true)
+            green=$(awk -F'\t' '$3 == "success" { print $1 }' <<< "$runs")
+            red=$(awk -F'\t' '$3 == "failure" || $3 == "cancelled" || $3 == "timed_out" || $3 == "action_required" { print $1 }' <<< "$runs")
+            if grep -Fxq verify <<< "$green" && grep -Fxq windows <<< "$green"; then break; fi
+            if grep -Fxq verify <<< "$red" || grep -Fxq windows <<< "$red"; then
+              echo "Required main check failed for $GITHUB_SHA: $(tr '\n' ' ' <<< "$red")" >&2
+              exit 1
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "Timed out waiting for verify and windows to pass on $GITHUB_SHA" >&2
+              exit 1
+            fi
+            sleep 30
+          done
 
   web-artifacts:
     needs: source

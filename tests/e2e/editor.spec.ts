@@ -9,14 +9,17 @@ function find7z() {
   for (const candidate of candidates) {
     try { execFileSync(candidate, ['i'], { stdio: 'pipe' }); return candidate; } catch { /* next */ }
   }
-  throw new Error('An independent 7z-compatible extractor is required.');
+  throw new Error(
+    'These archive tests need an independent 7z-compatible extractor. Install one: Windows ' +
+    '"winget install 7zip.7zip", Debian/Ubuntu "sudo apt-get install -y p7zip-full 7zip", macOS "brew install p7zip".',
+  );
 }
 
 function verifyReadmeArchive(archivePath: string, mode: 'project' | 'website', receiptPath: string) {
   const npmCli = process.env.npm_execpath;
   if (!npmCli || !path.isAbsolute(npmCli)) throw new Error('Run this workflow through npm run test:e2e.');
   const output = execFileSync(process.execPath, [npmCli, 'run', 'verify:7z', '--', archivePath, mode], { encoding: 'utf8' });
-  expect(output).toContain('7z round-trip passed:');
+  expect(output).toContain('archive round-trip passed:');
   const bytes = fs.readFileSync(archivePath);
   const receipt = { command: `npm run verify:7z -- ${path.basename(archivePath)} ${mode}`, mode, archive: path.basename(archivePath), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), passed: true, fixture: 'Committed fictional demo project only' };
   fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');

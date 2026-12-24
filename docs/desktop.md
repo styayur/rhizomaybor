@@ -96,6 +96,8 @@ The main editor preview is rendered inside the application. **Build**:
 4. writes them beneath `dist/`;
 5. includes `export-manifest.json`.
 
+**Export** writes the project `.7z` and the website `.zip` / `.7z` archives into the same project directory. The editor remembers that directory, so the folder picker appears on the first write rather than once per export.
+
 ## Recovery
 
-Autosave still uses local browser storage inside the WebView. The project directory save is the durable copy. Users should keep project directories in a versioned backup system if they need full history beyond editor undo/redo.
+Unsaved edits are kept as verified recovery copies in IndexedDB inside the WebView profile, one copy per project, and migrate automatically from the older local-storage format. The project directory save is the durable copy. Users should keep project directories in a versioned backup system if they need full history beyond editor undo/redo.

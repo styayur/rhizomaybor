@@ -36,7 +36,10 @@ export async function sha256Hex(content: string | Uint8Array): Promise<string> {
 }
 
 function sanitizePath(path: string) {
-  const normalized = path.replace(/\\/g, '/').replace(/^\/+/, '');
+  // Collapse empty and '.' segments so 'assets/./x.png' and 'assets/x.png' are the same entry.
+  // Otherwise the duplicate guard below misses the alias and an extractor silently overwrites one
+  // archived file with the other.
+  const normalized = path.replace(/\\/g, '/').split('/').filter((segment) => segment && segment !== '.').join('/');
   if (!normalized || normalized.includes('..') || normalized.includes('\0')) {
     throw new Error(`Unsafe archive path: ${path}`);
   }

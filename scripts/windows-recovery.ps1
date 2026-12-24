@@ -7,9 +7,22 @@ $root = Join-Path $env:RUNNER_TEMP ("rhizo-" + [guid]::NewGuid())
 New-Item $root -ItemType Directory | Out-Null
 $env:WEBVIEW2_USER_DATA_FOLDER = "$root\profile"
 $install = "$root\app"
-$old = "$env:RUNNER_TEMP\previous.exe"
-if ((Get-FileHash $old).Hash -ne '2a6ef78dbb297b2042c91f144e4421f0ad34b4df5db9e7aeb15cd5ea9d492cc3') { throw 'Wrong prior setup' }
-$candidate = (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+$old = $env:RHIZO_PREVIOUS_INSTALLER
+if (!$old -or !$env:RHIZO_PREVIOUS_SHA256) {
+    throw 'Set RHIZO_PREVIOUS_INSTALLER and RHIZO_PREVIOUS_SHA256 from scripts/previous-release.mjs'
+}
+if ((Get-FileHash $old).Hash -ne $env:RHIZO_PREVIOUS_SHA256) { throw 'Wrong prior setup' }
+# After a release the qualification must run against the bytes the public Release ships, so a
+# dispatched run names that installer explicitly. A branch build keeps its own bundled output.
+$candidate = if ($env:RHIZO_CANDIDATE_INSTALLER) {
+    if (!$env:RHIZO_CANDIDATE_SHA256) { throw 'Set RHIZO_CANDIDATE_SHA256 with RHIZO_CANDIDATE_INSTALLER' }
+    if ((Get-FileHash $env:RHIZO_CANDIDATE_INSTALLER).Hash -ne $env:RHIZO_CANDIDATE_SHA256) { throw 'Wrong published setup' }
+    (Get-Item $env:RHIZO_CANDIDATE_INSTALLER).FullName
+} else {
+    if ($env:RHIZO_CANDIDATE_SHA256) { throw 'Set RHIZO_CANDIDATE_INSTALLER with RHIZO_CANDIDATE_SHA256' }
+    (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+}
+Write-Host "Candidate installer $candidate"
 $exe = "$install\rhizomaybor-desktop.exe"
 # The NSIS payload can differ from the loose executable. Compare with the payload that
 # actually shipped in this setup, independently extracted before the probe.

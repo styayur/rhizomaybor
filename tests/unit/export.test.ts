@@ -61,6 +61,34 @@ describe('publication boundary and 7z export', () => {
     expect(planText).not.toContain('EXAMPLE_PRIVATE_MUST_NOT_PUBLISH_2d84');
   });
 
+  it('rejects traversal in validation and aliased duplicates while packing', async () => {
+    const now = new Date('2026-11-06T12:00:00.000Z');
+    const asset = (id: string, path: string) => ({
+      id, path, name: path, mediaType: 'image/png', status: 'published' as const, size: 4,
+      dataBase64: Buffer.from('fake').toString('base64'),
+    });
+    for (const hostile of ['../../outside.png', '/etc/outside.png']) {
+      const project = publishableProject();
+      project.assets.push(asset('asset-hostile', hostile));
+      await expect(createExportPlan(project, 'project', sanitizeServerHtml, now))
+        .rejects.toThrow(/must not contain traversal segments/);
+    }
+
+    // A Windows-style separator never reaches the archive guard because the schema rejects it.
+    const windowsStyle = publishableProject();
+    windowsStyle.assets.push(asset('asset-backslash', '..\\outside.png'));
+    await expect(createExportPlan(windowsStyle, 'project', sanitizeServerHtml, now))
+      .rejects.toThrow(/must match pattern/);
+
+    // './assurance.png' and 'assurance.png' are different strings, so project validation accepts
+    // both. Only normalising them inside the archive plan reveals that one would overwrite the
+    // other in any extractor that collapses the '.' segment.
+    const aliased = publishableProject();
+    aliased.assets.push(asset('asset-one', 'assurance.png'), asset('asset-two', './assurance.png'));
+    await expect(createExportPlan(aliased, 'project', sanitizeServerHtml, now))
+      .rejects.toThrow(/Duplicate archive path/);
+  });
+
   it('writes genuine ZIP and 7z archives that an independent extractor reads identically', async () => {
     const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'rhizomaybor-archive-'));
     const sevenZipCandidates = ['7z', 'C:/Program Files/7-Zip/7z.exe', 'C:/Program Files (x86)/7-Zip/7z.exe'];
@@ -89,7 +117,10 @@ describe('publication boundary and 7z export', () => {
           // Try the next independently installed extractor.
         }
       }
-      throw new Error(`No independently installed 7z-compatible extractor is available to read ${label}.`);
+      throw new Error(
+        `No independently installed 7z-compatible extractor is available to read ${label}. Install one: ` +
+        'Windows "winget install 7zip.7zip", Debian/Ubuntu "sudo apt-get install -y p7zip-full 7zip", macOS "brew install p7zip".',
+      );
     };
     const zipDir = extract(zipPath, 'zip');
     const sevenZipDir = extract(sevenZipPath, '7z');
