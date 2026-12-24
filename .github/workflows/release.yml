@@ -59,15 +59,31 @@ jobs:
       - run: npm run build:pages
       - run: npm run export:project -- --output release-output
       - run: npm run export:website -- --output release-output
+      - name: Export publishable website as ZIP
+        run: npm run export:website -- --format zip --output release-output
       - name: Verify project archive independently
         run: npm run verify:7z -- "$(find release-output -maxdepth 1 -name '*-project-*.7z' -print -quit)" project
       - name: Verify website archive independently
         run: npm run verify:7z -- "$(find release-output -maxdepth 1 -name '*-website-*.7z' -print -quit)" website
+      - name: Verify website ZIP independently
+        run: npm run verify:7z -- "$(find release-output -maxdepth 1 -name '*-website-*.zip' -print -quit)" website
+      - name: Compare website ZIP and 7z payloads
+        run: |
+          set -euo pipefail
+          zip_archive=$(find release-output -maxdepth 1 -name '*-website-*.zip' -print -quit)
+          seven_archive=$(find release-output -maxdepth 1 -name '*-website-*.7z' -print -quit)
+          mkdir -p compare/zip compare/7z
+          7z x "$zip_archive" -ocompare/zip -y >/dev/null
+          7z x "$seven_archive" -ocompare/7z -y >/dev/null
+          (cd compare/zip && find . -type f -exec sha256sum {} + | sort) > sums-zip.txt
+          (cd compare/7z && find . -type f -exec sha256sum {} + | sort) > sums-7z.txt
+          diff sums-zip.txt sums-7z.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # originally v7, v7.0.2
         with:
           name: rhizomaybor-web-release
           path: |
             release-output/*.7z
+            release-output/*.zip
             release-output/*.sha256
             release-output/*manifest.json
           if-no-files-found: error
@@ -125,5 +141,6 @@ jobs:
           overwrite_files: false
           body: |
             Rhizomaybor ${{ github.ref_name }} stable release.
-            The assets include editable-project and publishable-website 7z archives,
-            SHA-256 checksums, and the unsigned Windows desktop installer.
+            The assets include an editable-project 7z archive, a publishable website as both
+            ZIP and 7z, SHA-256 checksums, and the unsigned Windows desktop installer.
+            See docs/desktop.md for installing an unsigned installer.
