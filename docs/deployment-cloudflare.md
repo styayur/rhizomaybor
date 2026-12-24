@@ -1,6 +1,6 @@
 # Cloudflare Pages Deployment
 
-This project uses Cloudflare Pages Direct Upload. The production artifact is the static `out/` directory.
+This project uses Cloudflare Pages Direct Upload. The production artifact is the static `out/` directory that `npm run build:example` writes here. When Rhizomaybor is consumed from a private content repository, that checkout lives under `engine/`, so the same directory is referred to as `engine/out` below.
 
 ## 1. Create a Cloudflare account
 
@@ -27,7 +27,7 @@ Store the token as the GitHub Actions secret `CLOUDFLARE_API_TOKEN`. Do not use 
 With Wrangler authenticated locally:
 
 ```bash
-npx wrangler pages project create rhizomaybor --production-branch main
+npx wrangler@4 pages project create rhizomaybor --production-branch main
 ```
 
 The private workflow can also create the project when the token has Pages Edit permission.
@@ -47,10 +47,10 @@ Optionally add a repository variable named `CLOUDFLARE_PAGES_PROJECT`. If omitte
 
 ## 6. Deploy
 
-Push to `main` or run the deploy workflow manually. The workflow builds and deploys `engine/out` with the current Wrangler command:
+Push to `main` or run the deploy workflow manually. The workflow builds and deploys `engine/out` with the Wrangler 4 command that this guide was verified against:
 
 ```bash
-npx wrangler pages deploy out \
+npx wrangler@4 pages deploy out \
   --project-name=rhizomaybor \
   --branch=main
 ```

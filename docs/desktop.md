@@ -38,6 +38,24 @@ src-tauri/target/release/bundle/nsis/
 
 The installer is unsigned unless the release environment supplies a Windows code-signing certificate.
 
+## Installing an unsigned build
+
+Releases published so far are unsigned, so Windows has no vendor reputation to check against. Expect:
+
+1. **SmartScreen** on first run: the "Windows protected your PC" dialog. Choose **More options → Save and Open** (or **Run another app** if you downloaded the `.exe` directly). SmartScreen is warning that the file is unrecognized, not that it is malicious.
+2. **Mark-of-the-Web**: if the download came from a browser, right-click the installer → **Properties** → **Unblock**, then run it.
+3. **Antivirus**: some engines flag unsigned NSIS installers heuristically. If it blocks, submit the file to the vendor rather than disabling protection.
+
+Verify what you downloaded before installing. Each release publishes `rhizomaybor-<version>-sha256sums.txt` covering the installer:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Rhizomaybor_<version>_x64-setup.exe
+```
+
+Compare the result with the `...-setup.exe` line in that file. A mismatch means the download is corrupt or tampered with — do not install it; report it instead.
+
+Signing is a release-environment dependency, not an application feature: when a certificate is configured the same build pipeline produces a signed installer, and the verification steps above still apply.
+
 ## Local project directory
 
 A desktop project directory may contain either:

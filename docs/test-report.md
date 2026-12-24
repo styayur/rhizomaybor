@@ -14,7 +14,7 @@ This report records commands and CI checks that were actually run for the v0.5.0
 | --- | --- | --- |
 | Pull request | [PR #20](https://github.com/styayur/rhizomaybor/pull/20) | Merged |
 | Main CI | [CI run 42219966205](https://github.com/styayur/rhizomaybor/actions/runs/42219966205) | PASS |
-| CodeForge regression | [run 42218517548](https://github.com/styayur/rhizomaybor/actions/runs/42218517548) | PASS |
+| CodeForge regression (integration retired; historical evidence only) | [run 42218517548](https://github.com/styayur/rhizomaybor/actions/runs/42218517548) | PASS — no longer a required status |
 | Windows desktop CI | [run 42219966146](https://github.com/styayur/rhizomaybor/actions/runs/42219966146) | PASS |
 | GitHub Pages build/deploy | [run 42219966295](https://github.com/styayur/rhizomaybor/actions/runs/42219966295) | PASS |
 | Live online editor | [styayur.github.io/rhizomaybor/editor](https://styayur.github.io/rhizomaybor/editor/) | PASS: editor and preview loaded in Chromium |

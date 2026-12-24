@@ -315,9 +315,14 @@ export function EditorShell() {
 
   const openStandalonePreview = () => {
     const page = state.project.pages.find((item) => item.id === pageId) ?? state.project.pages[0];
+    // The preview renders every publication state so drafts stay readable while editing;
+    // website export is publicOnly, so say so rather than implying the two match.
+    const withheld = state.project.pages.filter((item) => item.status !== 'published').length
+      + state.project.contentDocuments.filter((item) => item.status !== 'published').length;
     const html = renderHtmlShell(state.project, page, renderPage(state.project, page, { sanitize: sanitizeBrowserHtml, publicOnly: false, editable: false }));
     const blob = new Blob([html], { type: 'text/html' });
     window.open(URL.createObjectURL(blob), '_blank', 'noopener,noreferrer');
+    notify(withheld ? `Preview shows all ${withheld} draft/private record(s); website export publishes only "Published" ones.` : 'Preview matches the website export.');
   };
 
   return (
