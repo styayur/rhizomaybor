@@ -30,6 +30,107 @@ async function waitForServer(url: string) {
   throw new Error(`Server did not start: ${url}`);
 }
 
+test('export dialog traps focus, closes on Escape and restores the trigger', async ({ page }) => {
+  await page.goto('/editor/');
+  await expect(page.getByText('Rhizomaybor', { exact: true }).first()).toBeVisible();
+
+  const trigger = page.getByTestId('open-export');
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-autofocus]')).toBeFocused();
+
+  const focusInsideDialog = () => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')));
+  expect(await focusInsideDialog()).toBe(true);
+  for (let index = 0; index < 12; index += 1) await page.keyboard.press('Tab');
+  expect(await focusInsideDialog()).toBe(true);
+  for (let index = 0; index < 12; index += 1) await page.keyboard.press('Shift+Tab');
+  expect(await focusInsideDialog()).toBe(true);
+
+  await expect(dialog.getByRole('heading', { name: 'Save Project' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Publish Website' })).toBeVisible();
+  // The private-content warning stays visible while technical detail is collapsed.
+  await expect(dialog.getByText('Keeps drafts and private notes. Do not publish this file.')).toBeVisible();
+  await expect(dialog.getByText('Draft and private notes are excluded.')).toBeVisible();
+  await expect(dialog.getByText(/7-Zip WASM build/)).toBeHidden();
+  await dialog.getByText('Technical details').click();
+  await expect(dialog.getByText(/7-Zip WASM build/)).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('export settles after Cancel and never leaves its controls stuck', async ({ page }) => {
+  await page.goto('/editor/');
+  const trigger = page.getByTestId('open-export');
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await expect(dialog).toBeVisible();
+
+  await page.getByTestId('export-website-zip').click();
+  // Cancel only exists while the archive is being written; a small site can finish first.
+  // Either way the dialog must stay open, settle and re-enable its controls.
+  const cancelClicked = await page.getByTestId('export-cancel')
+    .click({ timeout: 3000 }).then(() => true).catch(() => false);
+  await expect(page.getByTestId('export-website-zip')).toBeEnabled({ timeout: 90_000 });
+  if (cancelClicked) await expect(dialog.getByText('Export cancelled. Nothing was downloaded.')).toBeVisible();
+  else await expect(dialog.getByText(/^Downloaded /)).toBeVisible();
+  await expect(dialog).toBeVisible();
+});
+
+test('publishes a website ZIP whose content matches the website 7z', async ({ page }, testInfo) => {
+  await page.goto('/editor/');
+  const trigger = page.getByTestId('open-export');
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await expect(dialog).toBeVisible();
+
+  const zipPromise = page.waitForEvent('download', { timeout: 90_000 });
+  await page.getByTestId('export-website-zip').click();
+  const zipDownload = await zipPromise;
+  const zipPath = testInfo.outputPath(zipDownload.suggestedFilename());
+  await zipDownload.saveAs(zipPath);
+  expect(zipDownload.suggestedFilename()).toMatch(/-website-.*\.zip$/);
+  expect([...fs.readFileSync(zipPath).subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+
+  const sevenZipPromise = page.waitForEvent('download', { timeout: 90_000 });
+  await page.getByTestId('export-website-7z').click();
+  const sevenZipDownload = await sevenZipPromise;
+  const sevenZipPath = testInfo.outputPath(sevenZipDownload.suggestedFilename());
+  await sevenZipDownload.saveAs(sevenZipPath);
+  expect([...fs.readFileSync(sevenZipPath).subarray(0, 6)]).toEqual([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]);
+
+  const zipOut = testInfo.outputPath('website-zip');
+  const sevenZipOut = testInfo.outputPath('website-7z');
+  fs.mkdirSync(zipOut, { recursive: true });
+  fs.mkdirSync(sevenZipOut, { recursive: true });
+  const extractor = find7z();
+  execFileSync(extractor, ['x', zipPath, `-o${zipOut}`, '-y'], { stdio: 'pipe' });
+  execFileSync(extractor, ['x', sevenZipPath, `-o${sevenZipOut}`, '-y'], { stdio: 'pipe' });
+
+  const listing = (root: string, prefix = ''): string[] => fs.readdirSync(path.join(root, prefix), { withFileTypes: true })
+    .flatMap((entry) => {
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      return entry.isDirectory() ? listing(root, relative) : [relative];
+    })
+    .sort();
+  const zipFiles = listing(zipOut);
+  expect(zipFiles).toEqual(listing(sevenZipOut));
+  expect(zipFiles).toContain('index.html');
+  expect(zipFiles).toContain('export-manifest.json');
+  expect(zipFiles).not.toContain('rhizomaybor.project.json');
+  for (const file of zipFiles) {
+    expect(
+      fs.readFileSync(path.join(zipOut, file)).equals(fs.readFileSync(path.join(sevenZipOut, file))),
+      `content differs for ${file}`,
+    ).toBe(true);
+  }
+  const indexHtml = fs.readFileSync(path.join(zipOut, 'index.html'), 'utf8');
+  expect(indexHtml).not.toContain('EXAMPLE_DRAFT_MUST_NOT_PUBLISH_9f21');
+  expect(indexHtml).not.toContain('EXAMPLE_PRIVATE_MUST_NOT_PUBLISH_2d84');
+});
+
 test('create, edit HTML, change layout, drag, undo, save, export 7z, rebuild and preview', async ({ page, context }, testInfo) => {
   await page.goto('/editor/');
   await expect(page.getByText('Rhizomaybor', { exact: true }).first()).toBeVisible();

@@ -154,8 +154,8 @@ export function EditorShell() {
     try {
       let text: string;
       if (/\.7z$/i.test(file.name)) {
-        const { extract7zArchive, textFromExtracted } = await import('@/lib/project/archive');
-        const extracted = await extract7zArchive(new Uint8Array(await file.arrayBuffer()));
+        const { extractArchive, textFromExtracted } = await import('@/lib/project/archive');
+        const extracted = await extractArchive(new Uint8Array(await file.arrayBuffer()));
         text = textFromExtracted(extracted, 'rhizomaybor.project.json') ?? '';
         if (!text) throw new Error('The 7z archive does not contain rhizomaybor.project.json.');
       } else {
@@ -336,7 +336,7 @@ export function EditorShell() {
         <button type="button" data-testid="save-project" className={buttonClass(!!dirty)} onClick={() => void save()}>Save</button>
         <button type="button" className={buttonClass()} onClick={openStandalonePreview}>Preview</button>
         <button type="button" className={buttonClass()} onClick={() => void buildSite()}>Build</button>
-        <button type="button" data-testid="open-export" className="inline-flex h-8 items-center rounded-md bg-accent px-3 font-mono text-[9px] uppercase tracking-[0.12em] text-bg" onClick={() => setShowExport(true)}>Export .7z</button>
+        <button type="button" data-testid="open-export" className="inline-flex h-8 items-center rounded-md bg-accent px-3 font-mono text-[9px] uppercase tracking-[0.12em] text-bg" onClick={() => setShowExport(true)}>Export</button>
         <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={(event) => event.target.files?.[0] && void importFile(event.target.files[0])} />
       </header>
 
