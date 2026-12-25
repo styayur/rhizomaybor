@@ -12,6 +12,10 @@ Open `http://localhost:3000/editor/`.
 
 The initial project is the generated Rhizomaybor demo. Use **Import** to open a project JSON or project `.7z` archive.
 
+## Workspace appearance
+
+The editor chrome defaults to a light paper appearance and is independent from the site theme you are editing: the toolbar's moon/sun control switches the editor between light and dark, and the choice is remembered per browser. The **i** button gathers version, format, storage, export and shortcut notes; warnings, errors and unsaved state always stay visible in the workspace itself and are never hidden inside it.
+
 ## Select and edit
 
 Click a title, paragraph, card, image, button or navigation label in the live preview. The inspector opens the registered properties for that component.
@@ -50,7 +54,7 @@ These are model values, not arbitrary CSS overrides.
 
 ## Responsive preview
 
-Use the Desktop, Tablet and Mobile controls above the preview. The preview iframe changes width without changing the persistent layout model.
+Use the Desktop, Tablet and Mobile pill floating at the bottom of the preview; it reports the resolved width (Fit width, 820 px, 390 px). The preview iframe changes width without changing the persistent layout model.
 
 ## Undo, redo and save
 
@@ -85,5 +89,6 @@ While an archive is being written the dialog reports progress and can be cancell
 - Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y: undo and redo model history.
 - Ctrl/Cmd+S: save the project.
 - Esc: close the open dialog, or cancel an export in progress.
+- [ and ]: collapse or restore the page tree and the inspector (ignored while typing in a field or the visual editor).
 - Preview: open a standalone browser preview of the current page.
 - Build: desktop mode writes generated site files into `dist/` beneath the selected project directory.
