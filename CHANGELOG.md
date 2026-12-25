@@ -4,6 +4,38 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## Unreleased
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- The editor now wears a dedicated "Lucidity" design scope: a paper-and-ink light palette extracted from the Pearlite727
+  site, held in `.editor-scope` CSS custom properties so the visitor site theme, the preview iframe and exported archives
+  keep their own identity. `docs/lucidity-spec.md` records the token set and the non-negotiable isolation rules.
+- An editor theme toggle (moon/sun in the toolbar) persists to `rhizomaybor.editor.theme`; light is the default and the
+  previous night palette remains available as `.editor-scope.is-dark`.
+- A unified info entry (`i` in the toolbar, also `[`/`]`-adjacent via click) collects version and schema facts, saving and
+  recovery behaviour, export-format semantics, shortcuts and publication limits. Security warnings, errors and unsaved
+  state deliberately stay in the chrome and are never hidden inside it.
+- `scripts/capture-editor.mjs` drives the static export through Playwright and writes the acceptance screenshot matrix
+  (workspace, collapse, selection, Muya, source, preview, device switch, export, autosave, recovery, dark, info) at five
+  viewports; `docs/assets/lucidity-baseline/` and `docs/assets/lucidity/` keep the v0.5.4 before and v0.6.0 after sets.
+
+### Changed
+
+- The workspace chrome is borderless: the toolbar, page tree, inspector tabs and dialogs read fills and one soft shadow
+  instead of stacked hairlines and nested cards, giving the canvas the widest field at every breakpoint. Semantic
+  boundaries — selection outlines, error toasts, recovery banners, privacy chips and focus rings — keep visible weight.
+- The left panel collapses to floating "Pages"/"Inspector" chips; below 1024 px both panels slide in as drawers that no
+  longer cover the toolbar, and the recovery banner anchors to the workspace row instead of the viewport top.
+- The device switcher moved from a strip above the canvas to a floating pill at the bottom of the preview, with the
+  resolved width (Fit width / 820 px / 390 px) beside it.
+- Dialogs (export, content editor) share one shell: paper surface, 12 px radius, quiet backdrop, sentence-case labels and
+  160 ms entry motion behind `prefers-reduced-motion`. Every v0.5.3/v0.5.4 capability is unchanged — intent split,
+  progress with cancel, focus trap and restore, Escape, `aria-live` status and long-error scrolling.
+- Muya keeps its behaviour and only inherits the scope palette; the content preview iframe renders in the light paper
+  theme. Icon buttons gained accessible names and tooltips.
+- Two editor end-to-end sentinels that matched the old header brand text now anchor on the Export button test id.
+
 ## [0.5.4] - 2026-12-25
 
 ### Added
