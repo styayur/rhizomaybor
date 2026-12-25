@@ -7,10 +7,10 @@ export const EditorClient = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="grid h-screen place-items-center bg-[#07090c] text-center">
+      <div className="editor-scope grid h-dvh place-items-center bg-bg text-center text-ink">
         <div>
-          <p className="font-display text-2xl text-ink">Opening Rhizomaybor…</p>
-          <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.18em] text-faint">Loading the visual editor</p>
+          <p className="font-display text-2xl">Opening Rhizomaybor…</p>
+          <p className="mt-1.5 text-[13px] text-muted">Loading the visual editor</p>
         </div>
       </div>
     ),

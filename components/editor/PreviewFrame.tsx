@@ -11,6 +11,7 @@ type PreviewFrameProps = {
   project: SiteProject;
   pageId: string;
   device: PreviewDevice;
+  onDevice: (device: PreviewDevice) => void;
   selection: EditorSelection;
   onSelect: (selection: EditorSelection) => void;
   onReorderComponent: (sectionId: string, fromIndex: number, toIndex: number) => void;
@@ -25,10 +26,17 @@ const DEVICE_WIDTH: Record<PreviewDevice, string> = {
   mobile: '390px',
 };
 
+const DEVICE_LABEL: Record<PreviewDevice, string> = {
+  desktop: 'Fit width',
+  tablet: '820 px',
+  mobile: '390 px',
+};
+
 export function PreviewFrame({
   project,
   pageId,
   device,
+  onDevice,
   selection,
   onSelect,
   onReorderComponent,
@@ -212,19 +220,14 @@ export function PreviewFrame({
   }, [markSelection, onMessage, onReorderCard, onReorderComponent, onReorderSection, onSelect, pageId]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#07090c]">
-      <div className="flex items-center gap-2 border-b border-line/80 px-3 py-2">
-        <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400/80" />
-        <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-faint">Live project preview</span>
-        <span className="ml-auto font-mono text-[9px] text-faint">{DEVICE_WIDTH[device]}</span>
-      </div>
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-bg">
       <div className="min-h-0 flex-1 overflow-auto p-3 md:p-5">
         <div
           data-testid="preview-shell"
           data-device={device}
           className={cn(
-            'mx-auto h-full min-h-[680px] overflow-hidden rounded-xl border border-line bg-white shadow-[0_28px_100px_rgba(0,0,0,0.45)] transition-[width] duration-300',
-            device === 'desktop' ? 'w-full' : 'w-full',
+            'mx-auto h-full min-h-[560px] overflow-hidden rounded-lg border border-line/80 bg-white shadow-[0_9px_32px_rgba(37,59,50,0.12)] transition-[max-width] duration-200',
+            device === 'desktop' && 'border-transparent shadow-[0_2px_14px_rgba(37,59,50,0.08)]',
           )}
           style={{ maxWidth: DEVICE_WIDTH[device] }}
         >
@@ -235,8 +238,26 @@ export function PreviewFrame({
             sandbox="allow-same-origin"
             srcDoc={html}
             onLoad={attachInteractions}
-            className="h-full min-h-[680px] w-full border-0 bg-white"
+            className="h-full min-h-[560px] w-full border-0 bg-white"
           />
+        </div>
+      </div>
+      <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2">
+        <div className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-line/70 bg-surface/95 px-1.5 py-1 shadow-[0_9px_32px_rgba(37,59,50,0.15)]">
+          {(['desktop', 'tablet', 'mobile'] as const).map((item) => (
+            <button
+              key={item}
+              type="button"
+              data-testid={`device-${item}`}
+              onClick={() => onDevice(item)}
+              aria-pressed={device === item}
+              className="ed-btn h-7 rounded-full px-3 text-[12px] capitalize"
+            >
+              {item}
+            </button>
+          ))}
+          <span className="mx-1 h-4 w-px bg-line/70" aria-hidden="true" />
+          <span className="pr-2 text-[11px] tabular-nums text-faint">{DEVICE_LABEL[device]}</span>
         </div>
       </div>
     </div>

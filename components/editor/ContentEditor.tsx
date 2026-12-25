@@ -6,7 +6,6 @@ import type { ContentFormat } from '@/lib/project/schema';
 import { analyzeHtml } from '@/lib/project/html-policy';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import { markdownToHtml } from '@/lib/project/content';
-import { cn } from '@/lib/utils';
 
 let muyaRegistered = false;
 
@@ -73,20 +72,20 @@ function MarkdownVisualEditor({
 
   if (status === 'fallback') {
     return (
-      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
-        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300">Visual engine fallback</p>
+      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+        <p className="text-[12px] font-semibold text-ink">Visual engine fallback</p>
         <p className="mt-2 text-sm text-muted">
           Muya could not start in this browser. Source mode remains available and the document has not been changed.
         </p>
-        <p className="mt-1 font-mono text-[10px] text-amber-300/80">{error}</p>
+        <p className="mt-1 font-mono text-[11px] text-danger">{error}</p>
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-[28rem] overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="relative min-h-[28rem] overflow-hidden rounded-lg border border-line bg-panel">
       {status === 'loading' && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-bg/80 font-mono text-xs text-muted">
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface/85 text-[13px] text-muted">
           Loading MarkText visual engine…
         </div>
       )}
@@ -126,8 +125,8 @@ function HtmlVisualEditor({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-[#11151a]">
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-surface px-2 py-1.5">
+    <div className="overflow-hidden rounded-lg border border-line bg-panel">
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-line/60 px-2 py-1">
         {[
           ['bold', 'B', 'Bold'],
           ['italic', 'I', 'Italic'],
@@ -142,7 +141,7 @@ function HtmlVisualEditor({
             title={title}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => command(commandName, argument)}
-            className="rounded px-2 py-1 text-xs text-muted transition-colors hover:bg-line/30 hover:text-ink"
+            className="ed-btn h-7 min-w-8 justify-center px-1.5 text-[12px]"
           >
             {label}
           </button>
@@ -154,11 +153,11 @@ function HtmlVisualEditor({
             const href = window.prompt('Link URL');
             if (href) command('createLink', href);
           }}
-          className="rounded px-2 py-1 text-xs text-muted transition-colors hover:bg-line/30 hover:text-ink"
+          className="ed-btn h-7 px-2 text-[12px]"
         >
           Link
         </button>
-        <span className="ml-auto font-mono text-[9px] uppercase tracking-[0.14em] text-faint">HTML-aware visual mode</span>
+        <span className="ml-auto pr-1 text-[11px] text-faint">HTML-aware visual mode</span>
       </div>
       <div
         ref={editorRef}
@@ -170,7 +169,7 @@ function HtmlVisualEditor({
           lastExternal.current = next;
           onChange(next);
         }}
-        className="prose prose-invert min-h-[24rem] max-w-none px-5 py-4 outline-none"
+        className="prose min-h-[24rem] max-w-none px-5 py-4 outline-none"
       />
     </div>
   );
@@ -203,14 +202,14 @@ export function ContentEditor({
   const changed = value !== initialValue;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={`Edit ${title}`}>
-      <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-line bg-bg shadow-2xl">
-        <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+    <div className="ed-backdrop fixed inset-0 z-[100] flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={`Edit ${title}`}>
+      <div className="ed-dialog ed-enter flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden">
+        <header className="flex flex-wrap items-center gap-3 border-b border-line/60 px-5 py-3">
           <div className="min-w-0">
-            <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-faint">Content document · {format}</p>
+            <p className="text-[12px] text-muted">Content document · {format}</p>
             <h2 className="truncate font-display text-xl text-ink">{title}</h2>
           </div>
-          <div className="ml-auto flex rounded-lg border border-line bg-surface p-1" role="tablist" aria-label="Editor mode">
+          <div className="ml-auto flex items-center gap-0.5" role="tablist" aria-label="Editor mode">
             {(['visual', 'source', 'preview'] as const).map((candidate) => (
               <button
                 key={candidate}
@@ -219,10 +218,7 @@ export function ContentEditor({
                 data-testid={`content-mode-${candidate}`}
                 aria-selected={mode === candidate}
                 onClick={() => setMode(candidate)}
-                className={cn(
-                  'rounded-md px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors',
-                  mode === candidate ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink',
-                )}
+                className="ed-btn capitalize"
               >
                 {candidate}
               </button>
@@ -230,9 +226,9 @@ export function ContentEditor({
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-auto p-4">
+        <div className="min-h-0 flex-1 overflow-auto bg-surface p-4">
           {(analysis.unknownTags.length > 0 || analysis.unknownAttributes.length > 0) && (
-            <div className="mb-3 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-xs text-amber-200/90">
+            <div className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] leading-relaxed text-ink">
               Preserved HTML structures detected: {[...analysis.unknownTags, ...analysis.unknownAttributes].slice(0, 8).join(', ')}. Source mode is the safest place to change them.
             </div>
           )}
@@ -247,7 +243,7 @@ export function ContentEditor({
               onChange={(event) => setValue(event.target.value)}
               spellCheck={false}
               data-testid="content-source-editor"
-              className="min-h-[28rem] w-full resize-y rounded-xl border border-line bg-[#0b0e12] p-4 font-mono text-[13px] leading-relaxed text-ink outline-none focus:border-accent/50"
+              className="min-h-[28rem] w-full resize-y rounded-lg border border-line bg-code p-4 font-mono text-[13px] leading-relaxed text-ink outline-none focus:border-accent"
             />
           )}
           {mode === 'preview' && (
@@ -255,18 +251,18 @@ export function ContentEditor({
               title={`${title} preview`}
               data-testid="content-preview"
               sandbox=""
-              srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#0b0d10;color:#f3efe6;font:16px/1.7 Inter,system-ui,sans-serif;padding:2rem}main{max-width:760px;margin:auto}a{color:#c9a227}img{max-width:100%;height:auto}pre{overflow:auto;background:#12161b;padding:1rem;border-radius:10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #292e35;padding:.5rem}blockquote{border-left:3px solid #c9a227;padding-left:1rem;color:#a7a29a}</style></head><body><main>${previewHtml}</main></body></html>`}
-              className="min-h-[32rem] w-full rounded-xl border border-line bg-bg"
+              srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#f8faf6;color:#243632;font:16px/1.8 Georgia,"Songti SC","SimSun",serif;padding:2rem}main{max-width:760px;margin:auto}a{color:#25664f}img{max-width:100%;height:auto}pre{overflow:auto;background:#f0f2e9;padding:1rem;border-radius:8px}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}table{width:100%;border-collapse:collapse}th,td{border:1px solid #c5cdc6;padding:.5rem}blockquote{border-left:3px solid #84a492;padding-left:1rem;color:#556760}</style></head><body><main>${previewHtml}</main></body></html>`}
+              className="min-h-[32rem] w-full rounded-lg border border-line bg-white"
             />
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
+        <footer className="flex flex-wrap items-center gap-3 border-t border-line/60 px-5 py-3">
+          <p className="text-[11px] text-faint">
             {value.length.toLocaleString()} characters · original format preserved
           </p>
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={onClose} className="rounded-md border border-line px-4 py-2 text-xs text-muted hover:text-ink">
+            <button type="button" onClick={onClose} className="ed-btn border border-line/70">
               Cancel
             </button>
             <button
@@ -274,7 +270,7 @@ export function ContentEditor({
               data-testid="apply-content"
               onClick={() => onApply(value)}
               disabled={!changed}
-              className="rounded-md bg-accent px-5 py-2 text-xs font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-40"
+              className="ed-btn-primary px-5 py-2"
             >
               Apply changes
             </button>

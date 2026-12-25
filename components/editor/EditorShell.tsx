@@ -18,17 +18,32 @@ import { Inspector } from './Inspector';
 import { PreviewFrame } from './PreviewFrame';
 import { ContentEditor } from './ContentEditor';
 import { ExportDialog } from './ExportDialog';
+import { EditorInfoPanel } from './EditorInfoPanel';
 import { cn } from '@/lib/utils';
 
 const DEMO_PROJECT = siteProjectSchema.parse(demoRaw);
 const DESKTOP_ROOT_KEY = 'rhizomaybor.desktopRoot';
+const EDITOR_THEME_KEY = 'rhizomaybor.editor.theme';
 
 type ContentTarget =
   | { kind: 'document'; documentId: string; title: string; format: 'markdown' | 'mdx' | 'html'; initialValue: string }
   | { kind: 'component'; pageId: string; sectionId: string; componentId: string; propertyKey: string; title: string; format: 'markdown' | 'mdx' | 'html'; initialValue: string };
 
-function buttonClass(active = false) {
-  return cn('inline-flex h-8 items-center justify-center gap-1.5 rounded-md border px-2.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-35', active ? 'border-accent/40 bg-accent/10 text-accent' : 'border-line bg-surface/50 text-muted hover:text-ink');
+function IconButton({ label, testId, pressed, onClick, disabled, children }: { label: string; testId?: string; pressed?: boolean; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      title={label}
+      aria-label={label}
+      aria-pressed={pressed}
+      onClick={onClick}
+      disabled={disabled}
+      className="ed-btn w-8 px-0"
+    >
+      {children}
+    </button>
+  );
 }
 
 export function EditorShell() {
@@ -45,10 +60,18 @@ export function EditorShell() {
     tone: 'error', message: error.name === 'QuotaExceededError' ? 'Storage full. Save a project file.' : 'Recovery unavailable. ' + error.message,
   }), []);
   const [showExport, setShowExport] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
+  const [editorTheme, setEditorTheme] = useState<'light' | 'dark'>(() => {
+    try { return window.localStorage.getItem(EDITOR_THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  });
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [inspectorPinned, setInspectorPinned] = useState(false);
+  const [inspectorDismissed, setInspectorDismissed] = useState(false);
   const [autosave, setAutosave] = useState<{ project: SiteProject; time: string } | null>(null);
   const [desktopRoot, setDesktopRoot] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const dirty = isDirty(state);
+  const inspectorVisible = (selection.kind !== 'none' && !inspectorDismissed) || inspectorPinned;
   const autosavedAt = autosave?.project === state.project ? autosave.time : null;
   const imageDocument = contentTarget?.kind === 'document'
     ? state.project.contentDocuments.find((document) => document.id === contentTarget.documentId)
@@ -71,6 +94,12 @@ export function EditorShell() {
     try { setDesktopRoot(localStorage.getItem(DESKTOP_ROOT_KEY)); } catch { /* optional directory hint */ }
     return () => { active = false; };
   }, [session, recoveryError]);
+
+  useEffect(() => {
+    try { window.localStorage.setItem(EDITOR_THEME_KEY, editorTheme); } catch { /* preference is optional */ }
+  }, [editorTheme]);
+
+  useEffect(() => { setInspectorDismissed(false); }, [selection]);
 
   useEffect(() => {
     if (!toast) return;
@@ -134,21 +163,32 @@ export function EditorShell() {
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
-      if (!mod) return;
-      if (event.key.toLowerCase() === 'z') {
-        event.preventDefault();
-        dispatch({ type: event.shiftKey ? 'redo' : 'undo' });
-      } else if (event.key.toLowerCase() === 'y') {
-        event.preventDefault();
-        dispatch({ type: 'redo' });
-      } else if (event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        void save();
+      if (mod) {
+        if (event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          dispatch({ type: event.shiftKey ? 'redo' : 'undo' });
+        } else if (event.key.toLowerCase() === 'y') {
+          event.preventDefault();
+          dispatch({ type: 'redo' });
+        } else if (event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          void save();
+        }
+        return;
+      }
+      if (event.altKey || event.key === ']' || event.key === '[') {
+        const field = (event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], .marktext-editor');
+        if (field) return;
+      }
+      if (event.key === '[') setLeftOpen((open) => !open);
+      if (event.key === ']') {
+        if (inspectorVisible) { setInspectorDismissed(true); setInspectorPinned(false); }
+        else { setInspectorPinned(true); setInspectorDismissed(false); }
       }
     };
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [save]);
+  }, [save, inspectorVisible]);
 
   const importFile = async (file: File) => {
     try {
@@ -324,35 +364,62 @@ export function EditorShell() {
   };
 
   return (
-    <div className="flex h-screen min-h-[720px] flex-col overflow-hidden bg-[#07090c] text-ink">
-      <header className="flex min-h-14 items-center gap-2 border-b border-line bg-bg px-3">
-        <div className="mr-2 flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg border border-accent/30 bg-accent/10 font-display text-lg text-accent">R</span><div><p className="font-display text-base leading-tight text-ink">Rhizomaybor</p><p className="font-mono text-[8px] uppercase tracking-[0.18em] text-faint">visual garden editor</p></div></div>
-        <div className="min-w-0 border-l border-line pl-3"><p className="truncate text-xs text-muted">{state.project.name}</p><div className="mt-0.5 flex items-center gap-1.5 font-mono text-[8px] uppercase tracking-[0.14em] text-faint"><span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-400' : 'bg-emerald-400')} />{dirty ? 'Unsaved changes' : 'Saved'}{autosavedAt ? ` · autosaved ${autosavedAt}` : dirty ? ' · recovery unconfirmed' : ''}</div></div>
-        <div className="ml-auto hidden items-center gap-1 md:flex">
-          <button type="button" className={buttonClass()} onClick={() => dispatch({ type: 'undo' })} disabled={state.past.length === 0} aria-label="Undo">Undo</button>
-          <button type="button" className={buttonClass()} onClick={() => dispatch({ type: 'redo' })} disabled={state.future.length === 0} aria-label="Redo">Redo</button>
-          <span className="mx-1 h-5 w-px bg-line" />
-          <div className="flex rounded-md border border-line bg-surface/50 p-0.5">{(['desktop', 'tablet', 'mobile'] as const).map((item) => <button key={item} type="button" data-testid={`device-${item}`} onClick={() => setDevice(item)} className={cn('rounded px-2 py-1 font-mono text-[8px] uppercase', device === item ? 'bg-accent/15 text-accent' : 'text-faint')}>{item.slice(0, 3)}</button>)}</div>
-          <span className="mx-1 h-5 w-px bg-line" />
+    <div className={cn('editor-scope relative flex h-screen flex-col overflow-hidden bg-bg text-ink', editorTheme === 'dark' && 'is-dark')} style={{ height: '100dvh' }}>
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b border-line/70 bg-surface px-3 py-1">
+        <IconButton label={leftOpen ? 'Hide navigation' : 'Show navigation'} pressed={leftOpen} onClick={() => setLeftOpen((open) => !open)}>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" /><path d="M6.25 2.75v10.5" /></svg>
+        </IconButton>
+        <span className="ml-1 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-accent-soft font-display text-base text-accent" aria-hidden="true">R</span>
+        <div className="ml-1 flex min-w-0 items-baseline gap-2">
+          <p className="truncate text-sm font-semibold text-ink" title={state.project.name}>{state.project.name}</p>
+          <p className="hidden shrink-0 items-center gap-1.5 text-[11px] text-muted md:flex">
+            <span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-500' : 'bg-emerald-600/70')} aria-hidden="true" />
+            <span>{dirty ? 'Unsaved changes' : 'Saved'}{autosavedAt ? ` · autosaved ${autosavedAt}` : ''}</span>
+          </p>
         </div>
-        <button type="button" className={buttonClass()} onClick={() => isDesktopRuntime() ? void openDesktop() : importInput.current?.click()}>{isDesktopRuntime() ? 'Open folder' : 'Import'}</button>
-        <button type="button" data-testid="save-project" className={buttonClass(!!dirty)} onClick={() => void save()}>Save</button>
-        <button type="button" className={buttonClass()} onClick={openStandalonePreview}>Preview</button>
-        <button type="button" className={buttonClass()} onClick={() => void buildSite()}>Build</button>
-        <button type="button" data-testid="open-export" className="inline-flex h-8 items-center rounded-md bg-accent px-3 font-mono text-[9px] uppercase tracking-[0.12em] text-bg" onClick={() => setShowExport(true)}>Export</button>
+        <div className="ml-auto flex flex-wrap items-center gap-0.5">
+          <IconButton label="Undo (Ctrl+Z)" onClick={() => dispatch({ type: 'undo' })} disabled={state.past.length === 0}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M6.5 3.5 3 6.75 6.5 10" /><path d="M3 6.75h6.75a3.25 3.25 0 0 1 0 6.5H7.25" /></svg>
+          </IconButton>
+          <IconButton label="Redo (Ctrl+Shift+Z)" onClick={() => dispatch({ type: 'redo' })} disabled={state.future.length === 0}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M9.5 3.5 13 6.75 9.5 10" /><path d="M13 6.75H6.25a3.25 3.25 0 0 0 0 6.5h2.5" /></svg>
+          </IconButton>
+          <span className="mx-1.5 h-5 w-px bg-line/70" aria-hidden="true" />
+          <button type="button" className="ed-btn" onClick={() => isDesktopRuntime() ? void openDesktop() : importInput.current?.click()}>{isDesktopRuntime() ? 'Open folder' : 'Import'}</button>
+          <button type="button" data-testid="save-project" className={cn('ed-btn', dirty && 'font-medium text-ink')} onClick={() => void save()}>Save</button>
+          <button type="button" className="ed-btn" onClick={openStandalonePreview}>Preview</button>
+          {isDesktopRuntime() && <button type="button" className="ed-btn" onClick={() => void buildSite()}>Build</button>}
+          <button type="button" data-testid="open-export" className="ed-btn-primary ml-1" onClick={() => setShowExport(true)}>Export</button>
+          <span className="mx-1.5 h-5 w-px bg-line/70" aria-hidden="true" />
+          <IconButton label={editorTheme === 'light' ? 'Switch to dark appearance' : 'Switch to light appearance'} testId="editor-theme" onClick={() => setEditorTheme((theme) => (theme === 'light' ? 'dark' : 'light'))}>
+            {editorTheme === 'light'
+              ? <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M13.25 9.5A5.75 5.75 0 0 1 6.5 2.75 5.75 5.75 0 1 0 13.25 9.5Z" /></svg>
+              : <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.7M8 12.8v1.7M1.5 8h1.7M12.8 8h1.7M3.4 3.4l1.2 1.2M11.4 11.4l1.2 1.2M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2" /></svg>}
+          </IconButton>
+          <IconButton label="About this editor" testId="editor-info" pressed={showInfo} onClick={() => setShowInfo((open) => !open)}>
+            <span className="grid h-[17px] w-[17px] place-items-center rounded-full border border-current font-display text-[11px] leading-none" aria-hidden="true">i</span>
+          </IconButton>
+        </div>
         <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={(event) => event.target.files?.[0] && void importFile(event.target.files[0])} />
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        <LeftPanel project={state.project} pageId={pageId} selection={selection} onPage={openPage} onSelect={setSelection} onAddComponent={addComponentToSection} onAddSection={addSectionToPage} onOpenDocument={openDocument} onAddDocument={addDocument} onImportAssets={(files) => void importAssets(files)} onMessage={notify} />
-        <main className="min-w-0 flex-1"><PreviewFrame project={state.project} pageId={pageId} device={device} selection={selection} onSelect={setSelection} onReorderComponent={(sectionId, fromIndex, toIndex) => replaceWithHistory(moveComponent(state.project, pageId, sectionId, fromIndex, toIndex), 'reordered components')} onReorderSection={(fromIndex, toIndex) => replaceWithHistory(moveSection(state.project, pageId, fromIndex, toIndex), 'reordered sections')} onReorderCard={(sectionId, componentId, fromIndex, toIndex) => replaceWithHistory(moveCard(state.project, pageId, sectionId, componentId, fromIndex, toIndex), 'reordered cards')} onMessage={notify} /></main>
-        <Inspector project={state.project} baseline={state.baseline} selection={selection} onSelect={setSelection} onComponentProperty={(sectionId, componentId, key, value) => dispatch({ type: 'update-project', label: `updated ${key}`, updater: (project) => updateComponentProperty(project, pageId, sectionId, componentId, key, value) })} onComponentSettings={(sectionId, componentId, patch) => dispatch({ type: 'update-project', label: 'updated component settings', updater: (project) => updateComponentSettings(project, pageId, sectionId, componentId, patch) })} onSection={(sectionId, patch) => dispatch({ type: 'update-project', label: 'updated section', updater: (project) => updateSection(project, pageId, sectionId, patch) })} onPage={(id, patch) => dispatch({ type: 'update-project', label: 'updated page', updater: (project) => updatePage(project, id, patch) })} onNavigation={(id, patch) => dispatch({ type: 'update-project', label: 'updated navigation', updater: (project) => ({ ...project, navigation: { ...project.navigation, items: project.navigation.items.map((item) => item.id === id ? { ...item, ...patch } : item) } }) })} onTheme={(patch: ThemePatch) => dispatch({ type: 'update-project', label: 'updated theme', updater: (project) => updateTheme(project, patch) })} onDeleteComponent={(sectionId, componentId) => { replaceWithHistory(removeComponent(state.project, pageId, sectionId, componentId), 'removed component'); setSelection({ kind: 'section', pageId, sectionId }); }} onDeleteSection={(sectionId) => { replaceWithHistory(removeSection(state.project, pageId, sectionId), 'removed section'); setSelection({ kind: 'page', pageId }); }} onOpenContent={openComponentContent} />
+      <div className="relative flex min-h-0 flex-1">
+        {leftOpen && <>
+          <div className="absolute inset-0 z-30 bg-[#293c35]/30 lg:hidden" onClick={() => setLeftOpen(false)} aria-hidden="true" />
+          <LeftPanel project={state.project} pageId={pageId} selection={selection} onPage={openPage} onSelect={setSelection} onAddComponent={addComponentToSection} onAddSection={addSectionToPage} onOpenDocument={openDocument} onAddDocument={addDocument} onImportAssets={(files) => void importAssets(files)} onMessage={notify} onCollapse={() => setLeftOpen(false)} />
+        </>}
+        {!leftOpen && <button type="button" data-testid="left-expand" onClick={() => setLeftOpen(true)} className="ed-btn absolute left-3 top-3 z-20 border border-line/70 bg-surface shadow-sm">Pages</button>}
+        <main className="min-w-0 flex-1"><PreviewFrame project={state.project} pageId={pageId} device={device} onDevice={setDevice} selection={selection} onSelect={setSelection} onReorderComponent={(sectionId, fromIndex, toIndex) => replaceWithHistory(moveComponent(state.project, pageId, sectionId, fromIndex, toIndex), 'reordered components')} onReorderSection={(fromIndex, toIndex) => replaceWithHistory(moveSection(state.project, pageId, fromIndex, toIndex), 'reordered sections')} onReorderCard={(sectionId, componentId, fromIndex, toIndex) => replaceWithHistory(moveCard(state.project, pageId, sectionId, componentId, fromIndex, toIndex), 'reordered cards')} onMessage={notify} /></main>
+        {inspectorVisible
+          ? <Inspector project={state.project} baseline={state.baseline} selection={selection} onSelect={setSelection} onComponentProperty={(sectionId, componentId, key, value) => dispatch({ type: 'update-project', label: `updated ${key}`, updater: (project) => updateComponentProperty(project, pageId, sectionId, componentId, key, value) })} onComponentSettings={(sectionId, componentId, patch) => dispatch({ type: 'update-project', label: 'updated component settings', updater: (project) => updateComponentSettings(project, pageId, sectionId, componentId, patch) })} onSection={(sectionId, patch) => dispatch({ type: 'update-project', label: 'updated section', updater: (project) => updateSection(project, pageId, sectionId, patch) })} onPage={(id, patch) => dispatch({ type: 'update-project', label: 'updated page', updater: (project) => updatePage(project, id, patch) })} onNavigation={(id, patch) => dispatch({ type: 'update-project', label: 'updated navigation', updater: (project) => ({ ...project, navigation: { ...project.navigation, items: project.navigation.items.map((item) => item.id === id ? { ...item, ...patch } : item) } }) })} onTheme={(patch: ThemePatch) => dispatch({ type: 'update-project', label: 'updated theme', updater: (project) => updateTheme(project, patch) })} onDeleteComponent={(sectionId, componentId) => { replaceWithHistory(removeComponent(state.project, pageId, sectionId, componentId), 'removed component'); setSelection({ kind: 'section', pageId, sectionId }); }} onDeleteSection={(sectionId) => { replaceWithHistory(removeSection(state.project, pageId, sectionId), 'removed section'); setSelection({ kind: 'page', pageId }); }} onOpenContent={openComponentContent} onCollapse={() => { setInspectorDismissed(true); setInspectorPinned(false); }} />
+          : <button type="button" data-testid="inspector-expand" onClick={() => { setInspectorPinned(true); setInspectorDismissed(false); }} className="ed-btn absolute right-3 top-3 z-20 border border-line/70 bg-surface shadow-sm">Inspector</button>}
+        {recovery && <div className="ed-enter absolute inset-x-4 top-3 z-[80] mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line border-l-4 border-l-amber-500 bg-surface px-4 py-3 shadow-[0_9px_32px_rgba(37,59,50,0.15)]"><div className="min-w-0 flex-1 basis-64"><p className="text-sm text-ink">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ed-btn-primary" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="ed-btn border border-line/70" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
       </div>
 
       {contentTarget && <ContentEditor title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => setContentTarget(null)} />}
       {showExport && <ExportDialog project={state.project} desktopRoot={desktopRoot} onRememberRoot={rememberRoot} onClose={() => setShowExport(false)} onExported={notify} />}
-      {recovery && <div className="fixed inset-x-0 top-16 z-[80] mx-auto flex max-w-2xl items-center gap-3 rounded-xl border border-amber-400/30 bg-[#1a1710] px-4 py-3 shadow-xl"><div><p className="text-sm text-amber-100">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] text-amber-200/70">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ml-auto rounded border border-amber-400/30 px-3 py-1.5 text-xs text-amber-200" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="rounded border border-line px-3 py-1.5 text-xs text-muted" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
-      {toast && <div className={cn('fixed bottom-5 left-1/2 z-[120] -translate-x-1/2 rounded-lg border px-4 py-2 text-xs shadow-xl', toast.tone === 'error' ? 'border-red-400/30 bg-[#1d1012] text-red-200' : 'border-accent/30 bg-[#17150e] text-amber-100')}>{toast.message}</div>}
+      {showInfo && <EditorInfoPanel project={state.project} onClose={() => setShowInfo(false)} />}
+      {toast && <div className={cn('ed-enter fixed bottom-5 left-1/2 z-[120] max-w-[min(92vw,560px)] -translate-x-1/2 rounded-lg px-4 py-2 text-xs leading-relaxed shadow-lg', toast.tone === 'error' ? 'border border-danger/40 bg-surface text-danger' : 'bg-[#263d37] text-white')}>{toast.message}</div>}
     </div>
   );
 }
