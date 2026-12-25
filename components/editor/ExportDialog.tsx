@@ -7,7 +7,7 @@ import { exportProjectArchive } from '@/lib/project/export';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import { validateProject } from '@/lib/project/validation';
 import { downloadBytes } from '@/lib/project/project-io';
-import { chooseDesktopDirectory, isDesktopRuntime, saveDesktopArchive } from '@/lib/desktop';
+import { chooseDesktopDirectory, isDesktopRuntime, resolveDesktopRoot, saveDesktopArchive } from '@/lib/desktop';
 import { cn } from '@/lib/utils';
 
 const MIME: Record<ArchiveFormat, string> = { '7z': 'application/x-7z-compressed', zip: 'application/zip' };
@@ -17,7 +17,7 @@ class ExportCancelled extends Error {}
 
 type Status = { tone: 'idle' | 'busy' | 'done' | 'error'; text: string } | null;
 
-export function ExportDialog({ project, onClose, onExported }: { project: SiteProject; onClose: () => void; onExported: (message: string) => void }) {
+export function ExportDialog({ project, desktopRoot, onRememberRoot, onClose, onExported }: { project: SiteProject; desktopRoot: string | null; onRememberRoot: (root: string) => void; onClose: () => void; onExported: (message: string) => void }) {
   const [busy, setBusy] = useState<{ mode: ArchiveMode; format: ArchiveFormat } | null>(null);
   const [stage, setStage] = useState<ExportStage>('checking');
   const [fileCount, setFileCount] = useState(0);
@@ -74,8 +74,9 @@ export function ExportDialog({ project, onClose, onExported }: { project: SitePr
       });
       if (cancelRef.current) throw new ExportCancelled();
       if (isDesktopRuntime()) {
-        const root = await chooseDesktopDirectory();
+        const root = await resolveDesktopRoot(desktopRoot, chooseDesktopDirectory);
         if (!root) { setStatus({ tone: 'idle', text: 'No folder chosen — nothing was written.' }); return; }
+        if (root !== desktopRoot) onRememberRoot(root);
         const saved = await saveDesktopArchive(root, result.filename, result.bytes);
         setStatus({ tone: 'done', text: `Saved ${result.filename} to ${saved}` });
       } else {

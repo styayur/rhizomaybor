@@ -245,7 +245,8 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
 export function assertValidProject(input: unknown, options: ValidationOptions = {}) {
   const result = validateProject(input, options);
   if (!result.valid) {
-    const error = new Error(`Project validation failed with ${result.errors.length} error(s).`);
+    const reasons = result.errors.slice(0, 3).map((entry) => `${entry.path}: ${entry.message}`).join('; ');
+    const error = new Error(`Project validation failed with ${result.errors.length} error(s). ${reasons}`);
     Object.assign(error, { details: result });
     throw error;
   }

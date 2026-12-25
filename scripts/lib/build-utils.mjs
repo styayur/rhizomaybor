@@ -40,16 +40,28 @@ export function removeStagedAssets() {
   fs.rmSync(path.join(REPO_ROOT, 'public', 'garden-assets'), { recursive: true, force: true });
 }
 
-export function excludePublicRoutes() {
+export function excludePublicRoutes(rootDirectory = REPO_ROOT) {
   const moves = [
     ['app/admin', '.build/excluded-admin'],
     ['app/api', '.build/excluded-api'],
   ];
   const completed = [];
   for (const [source, destination] of moves) {
-    const sourcePath = path.join(REPO_ROOT, source);
-    const destinationPath = path.join(REPO_ROOT, destination);
-    fs.rmSync(destinationPath, { recursive: true, force: true });
+    const sourcePath = path.join(rootDirectory, source);
+    const destinationPath = path.join(rootDirectory, destination);
+    // A build killed before its restore leaves the routes parked here. Reclaim that copy instead of
+    // deleting it, which is how an interrupted public build turned into apparent source deletions.
+    if (fs.existsSync(destinationPath)) {
+      if (!fs.existsSync(sourcePath)) {
+        fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+        fs.renameSync(destinationPath, sourcePath);
+      } else {
+        throw new Error(
+          `${destination} still holds routes parked by an interrupted build while ${source} exists. ` +
+          'Compare the two trees and remove the parked copy before building again.',
+        );
+      }
+    }
     if (fs.existsSync(sourcePath)) {
       fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
       fs.renameSync(sourcePath, destinationPath);

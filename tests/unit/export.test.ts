@@ -22,6 +22,38 @@ function publishableProject() {
   return project;
 }
 
+// A missing extractor and a broken archive are different failures and must not report each other.
+// The probe distinguishes them: an installed tool that cannot read the archive is an application bug.
+function extractIndependently(archivePath: string, destination: string, label: string) {
+  const candidates = ['7z', 'C:/Program Files/7-Zip/7z.exe', 'C:/Program Files (x86)/7-Zip/7z.exe'];
+  const installed = candidates.filter((candidate) => {
+    try {
+      execFileSync(candidate, ['i'], { stdio: 'pipe' });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (!installed.length) {
+    throw new Error(
+      `No independent 7z-compatible extractor is installed, so ${label} cannot be verified. Install one: ` +
+      'Windows "winget install 7zip.7zip" (or put an existing copy on PATH), Debian/Ubuntu ' +
+      '"sudo apt-get install -y p7zip-full 7zip", macOS "brew install p7zip".',
+    );
+  }
+  let lastFailure = '';
+  for (const executable of installed) {
+    try {
+      execFileSync(executable, ['x', archivePath, `-o${destination}`, '-y'], { stdio: 'pipe' });
+      return executable;
+    } catch (caught) {
+      const detail = caught as { message?: string; stdout?: Buffer | string };
+      lastFailure = `${detail.message ?? String(caught)} ${detail.stdout?.toString() ?? ''}`;
+    }
+  }
+  throw new Error(`${installed.join(', ')} could not extract ${label}: ${lastFailure.slice(0, 400)}`);
+}
+
 describe('publication boundary and 7z export', () => {
   it('creates a website plan that contains only approved public content', async () => {
     const project = publishableProject();
@@ -61,9 +93,36 @@ describe('publication boundary and 7z export', () => {
     expect(planText).not.toContain('EXAMPLE_PRIVATE_MUST_NOT_PUBLISH_2d84');
   });
 
+  it('rejects traversal in validation and aliased duplicates while packing', async () => {
+    const now = new Date('2026-11-06T12:00:00.000Z');
+    const asset = (id: string, path: string) => ({
+      id, path, name: path, mediaType: 'image/png', status: 'published' as const, size: 4,
+      dataBase64: Buffer.from('fake').toString('base64'),
+    });
+    for (const hostile of ['../../outside.png', '/etc/outside.png']) {
+      const project = publishableProject();
+      project.assets.push(asset('asset-hostile', hostile));
+      await expect(createExportPlan(project, 'project', sanitizeServerHtml, now))
+        .rejects.toThrow(/must not contain traversal segments/);
+    }
+
+    // A Windows-style separator never reaches the archive guard because the schema rejects it.
+    const windowsStyle = publishableProject();
+    windowsStyle.assets.push(asset('asset-backslash', '..\\outside.png'));
+    await expect(createExportPlan(windowsStyle, 'project', sanitizeServerHtml, now))
+      .rejects.toThrow(/must match pattern/);
+
+    // './assurance.png' and 'assurance.png' are different strings, so project validation accepts
+    // both. Only normalising them inside the archive plan reveals that one would overwrite the
+    // other in any extractor that collapses the '.' segment.
+    const aliased = publishableProject();
+    aliased.assets.push(asset('asset-one', 'assurance.png'), asset('asset-two', './assurance.png'));
+    await expect(createExportPlan(aliased, 'project', sanitizeServerHtml, now))
+      .rejects.toThrow(/Duplicate archive path/);
+  });
+
   it('writes genuine ZIP and 7z archives that an independent extractor reads identically', async () => {
     const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'rhizomaybor-archive-'));
-    const sevenZipCandidates = ['7z', 'C:/Program Files/7-Zip/7z.exe', 'C:/Program Files (x86)/7-Zip/7z.exe'];
     const runExport = (format: string) => {
       const output = path.join(temporary, format);
       execFileSync(process.execPath, [
@@ -81,15 +140,8 @@ describe('publication boundary and 7z export', () => {
     const extract = (archivePath: string, label: string) => {
       const target = path.join(temporary, `extracted-${label}`);
       fs.mkdirSync(target, { recursive: true });
-      for (const executable of sevenZipCandidates) {
-        try {
-          execFileSync(executable, ['x', archivePath, `-o${target}`, '-y'], { stdio: 'pipe' });
-          return target;
-        } catch {
-          // Try the next independently installed extractor.
-        }
-      }
-      throw new Error(`No independently installed 7z-compatible extractor is available to read ${label}.`);
+      extractIndependently(archivePath, target, `the website ${label}`);
+      return target;
     };
     const zipDir = extract(zipPath, 'zip');
     const sevenZipDir = extract(sevenZipPath, '7z');
@@ -144,22 +196,7 @@ describe('publication boundary and 7z export', () => {
     expect([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]).toEqual([...archiveBytes.subarray(0, 6)]);
     const extractionPath = path.join(temporary, 'extracted');
     fs.mkdirSync(extractionPath);
-    const sevenZipCandidates = [
-      '7z',
-      'C:/Program Files/7-Zip/7z.exe',
-      'C:/Program Files (x86)/7-Zip/7z.exe',
-    ];
-    let extracted = false;
-    for (const executable of sevenZipCandidates) {
-      try {
-        execFileSync(executable, ['x', archivePath, `-o${extractionPath}`, '-y'], { stdio: 'pipe' });
-        extracted = true;
-        break;
-      } catch {
-        // Try the next independently installed extractor.
-      }
-    }
-    expect(extracted).toBe(true);
+    extractIndependently(archivePath, extractionPath, 'the project 7z');
     expect(fs.existsSync(path.join(extractionPath, 'rhizomaybor.project.json'))).toBe(true);
     expect(fs.existsSync(path.join(extractionPath, 'export-manifest.json'))).toBe(true);
     expect(fs.readFileSync(path.join(extractionPath, 'export-manifest.json'), 'utf8')).toContain('"archiveMode": "project"');

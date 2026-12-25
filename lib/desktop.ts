@@ -14,6 +14,16 @@ export async function chooseDesktopDirectory() {
   return typeof selected === 'string' ? selected : null;
 }
 
+// Saving, building and exporting all write into the project directory the editor already knows.
+// Only the explicit "Open folder" action may ask again, so every file write shares this helper.
+export async function resolveDesktopRoot(
+  knownRoot: string | null | undefined,
+  choose: () => Promise<string | null> = chooseDesktopDirectory,
+) {
+  if (knownRoot) return knownRoot;
+  return await choose();
+}
+
 export async function loadDesktopProject(root: string): Promise<string> {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<string>('load_project', { root });

@@ -1,20 +1,11 @@
 name: Desktop
 
 on:
+  # Release qualification needs a successful `windows` check on the exact tagged main commit, so
+  # main pushes are never filtered here. Pull requests keep the path filter to avoid building
+  # the installer for documentation-only work.
   push:
     branches: [main]
-    paths:
-      - 'src-tauri/**'
-      - 'scripts/windows-recovery.*'
-      - 'components/editor/**'
-      - 'lib/project/**'
-      - 'app/editor/**'
-      - 'app/globals.css'
-      - 'vendor/muya-core/**'
-      - 'security/build-muya.mjs'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'src-tauri/**'
@@ -29,6 +20,11 @@ on:
       - 'package-lock.json'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published tag (for example v0.5.4) whose installer is installed and launched instead of the freshly built bundle
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -55,14 +51,28 @@ jobs:
       - name: Build Windows installer
         run: npm run desktop:build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # originally v7, v7.0.2
+        if: ${{ github.event_name != 'workflow_dispatch' }}
         with:
           name: rhizomaybor-windows-installer
           path: src-tauri/target/release/bundle/nsis/*
           if-no-files-found: error
-      - name: Fetch previous public release for upgrade qualification
+      - name: Resolve and verify the previous public installer
+        id: previous
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download v0.5.2 -R styayur/rhizomaybor --pattern Rhizomaybor_0.5.2_x64-setup.exe --output "$env:RUNNER_TEMP/previous.exe"
+        run: node scripts/previous-release.mjs --dest "$env:RUNNER_TEMP/previous"
+      - name: Fetch the published installer for post-release qualification
+        id: published
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+        run: node scripts/previous-release.mjs --release "$env:RELEASE_TAG" --dest "$env:RUNNER_TEMP/published"
       - name: Qualify installer and isolated WebView2 recovery
         shell: pwsh
+        env:
+          RHIZO_PREVIOUS_INSTALLER: ${{ steps.previous.outputs.previous_installer }}
+          RHIZO_PREVIOUS_SHA256: ${{ steps.previous.outputs.previous_sha256 }}
+          RHIZO_CANDIDATE_INSTALLER: ${{ steps.published.outputs.candidate_installer }}
+          RHIZO_CANDIDATE_SHA256: ${{ steps.published.outputs.candidate_sha256 }}
         run: ./scripts/windows-recovery.ps1

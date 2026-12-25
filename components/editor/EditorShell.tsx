@@ -12,7 +12,7 @@ import { documentHref, renderHtmlShell, renderPage } from '@/lib/project/render-
 import { analyzeHtml } from '@/lib/project/html-policy';
 import { createExportPlan } from '@/lib/project/export';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
-import { chooseDesktopDirectory, isDesktopRuntime, loadDesktopProject, saveDesktopProject, writeDesktopFiles } from '@/lib/desktop';
+import { chooseDesktopDirectory, isDesktopRuntime, loadDesktopProject, resolveDesktopRoot, saveDesktopProject, writeDesktopFiles } from '@/lib/desktop';
 import { LeftPanel } from './LeftPanel';
 import { Inspector } from './Inspector';
 import { PreviewFrame } from './PreviewFrame';
@@ -107,17 +107,17 @@ export function EditorShell() {
 
   const notify = useCallback((message: string, tone: 'info' | 'error' = 'info') => setToast({ message, tone }), []);
   const replaceWithHistory = useCallback((project: SiteProject, label: string) => dispatch({ type: 'replace', project, label }), []);
+  const rememberRoot = useCallback((root: string) => {
+    localStorage.setItem(DESKTOP_ROOT_KEY, root);
+    setDesktopRoot(root);
+  }, []);
 
   const save = useCallback(async () => {
     try {
       if (isDesktopRuntime()) {
-        let root = desktopRoot;
-        if (!root) {
-          root = await chooseDesktopDirectory();
-          if (!root) return;
-          localStorage.setItem(DESKTOP_ROOT_KEY, root);
-          setDesktopRoot(root);
-        }
+        const root = await resolveDesktopRoot(desktopRoot);
+        if (!root) return;
+        if (root !== desktopRoot) rememberRoot(root);
         const saved = await saveDesktopProject(root, state.project);
         dispatch({ type: 'markSaved', project: state.project });
         notify(`Saved project to ${saved}`);
@@ -129,7 +129,7 @@ export function EditorShell() {
     } catch (caught) {
       notify(caught instanceof Error ? caught.message : String(caught), 'error');
     }
-  }, [desktopRoot, notify, state.project]);
+  }, [desktopRoot, notify, rememberRoot, state.project]);
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -177,8 +177,7 @@ export function EditorShell() {
       const root = await chooseDesktopDirectory();
       if (!root) return;
       const text = await loadDesktopProject(root);
-      localStorage.setItem(DESKTOP_ROOT_KEY, root);
-      setDesktopRoot(root);
+      rememberRoot(root);
       const imported = importProjectJson(text);
       const firstPage = imported.project.pages[0];
       dispatch({ type: 'replace', project: imported.project, markSaved: true, label: 'opened desktop project' });
@@ -300,10 +299,9 @@ export function EditorShell() {
       return;
     }
     try {
-      const root = desktopRoot ?? await chooseDesktopDirectory();
+      const root = await resolveDesktopRoot(desktopRoot);
       if (!root) return;
-      localStorage.setItem(DESKTOP_ROOT_KEY, root);
-      setDesktopRoot(root);
+      if (root !== desktopRoot) rememberRoot(root);
       await saveDesktopProject(root, state.project);
       const plan = await createExportPlan(state.project, 'website', sanitizeBrowserHtml);
       const written = await writeDesktopFiles(root, plan.files.map((file) => ({ ...file, path: `dist/${file.path}` })));
@@ -352,7 +350,7 @@ export function EditorShell() {
       </div>
 
       {contentTarget && <ContentEditor title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => setContentTarget(null)} />}
-      {showExport && <ExportDialog project={state.project} onClose={() => setShowExport(false)} onExported={notify} />}
+      {showExport && <ExportDialog project={state.project} desktopRoot={desktopRoot} onRememberRoot={rememberRoot} onClose={() => setShowExport(false)} onExported={notify} />}
       {recovery && <div className="fixed inset-x-0 top-16 z-[80] mx-auto flex max-w-2xl items-center gap-3 rounded-xl border border-amber-400/30 bg-[#1a1710] px-4 py-3 shadow-xl"><div><p className="text-sm text-amber-100">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] text-amber-200/70">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ml-auto rounded border border-amber-400/30 px-3 py-1.5 text-xs text-amber-200" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="rounded border border-line px-3 py-1.5 text-xs text-muted" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
       {toast && <div className={cn('fixed bottom-5 left-1/2 z-[120] -translate-x-1/2 rounded-lg border px-4 py-2 text-xs shadow-xl', toast.tone === 'error' ? 'border-red-400/30 bg-[#1d1012] text-red-200' : 'border-accent/30 bg-[#17150e] text-amber-100')}>{toast.message}</div>}
     </div>
