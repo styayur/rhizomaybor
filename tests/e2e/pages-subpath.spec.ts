@@ -24,7 +24,7 @@ test('GitHub Pages subpath build loads the garden and visual editor', async ({ b
     await expect(page.locator('a[href="/writing/"]')).toHaveCount(0);
 
     await page.goto('http://127.0.0.1:4175/rhizomaybor/editor/');
-    await expect(page.getByText('Rhizomaybor', { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId('open-export')).toBeVisible();
     await expect(page.getByTestId('site-preview')).toBeVisible();
     const scriptSources = await page.locator('script[src]').evaluateAll((scripts) => scripts.map((script) => (script as HTMLScriptElement).getAttribute('src') ?? ''));
     expect(scriptSources.length).toBeGreaterThan(0);

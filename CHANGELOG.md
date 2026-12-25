@@ -34,7 +34,8 @@ All notable changes are documented here. The project follows Semantic Versioning
   progress with cancel, focus trap and restore, Escape, `aria-live` status and long-error scrolling.
 - Muya keeps its behaviour and only inherits the scope palette; the content preview iframe renders in the light paper
   theme. Icon buttons gained accessible names and tooltips.
-- Two editor end-to-end sentinels that matched the old header brand text now anchor on the Export button test id.
+- Three end-to-end sentinels that matched the old header brand text now anchor on the Export button test id, including
+  the GitHub Pages subpath check.
 
 ## [0.5.4] - 2026-12-25
 
