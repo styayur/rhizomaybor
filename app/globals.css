@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Muya inherits the application's active palette instead of its light defaults. */
+/* Muya inherits the active palette of its enclosing editor scope. */
 .marktext-editor {
   --editor-color: rgb(var(--ink));
   --editor-color-80: rgb(var(--ink) / 0.9);
@@ -280,4 +280,138 @@
 }
 .hljs-strong {
   font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lucidity editor scope (v0.6.0)                                      */
+/* The editor chrome reads these tokens; the visitor site theme and    */
+/* the preview iframe / exported sites never touch them. Light is the  */
+/* default; .is-dark keeps the previous night-garden palette.          */
+/* ------------------------------------------------------------------ */
+
+.editor-scope {
+  color-scheme: light;
+
+  --bg: 227 232 227;          /* #e3e8e3 — canvas surround                */
+  --surface: 248 250 246;     /* #f8faf6 — paper panels and dialogs       */
+  --panel: 255 255 255;       /* white inputs                             */
+  --ink: 36 54 50;            /* #243632                                  */
+  --muted: 85 103 96;         /* #556760                                  */
+  --faint: 122 138 130;       /* quiet metadata                           */
+  --line: 197 205 198;        /* #c5cdc6 — only where borders are semantic */
+  --accent: 49 91 80;         /* #315b50                                  */
+  --accent-soft: 220 232 224; /* #dce8e0 — hover / current fill           */
+  --code-paper: 240 242 233;  /* #f0f2e9 — source surfaces                */
+  --danger: 153 56 30;        /* #99381e                                  */
+
+  --font-sans: 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --font-display: Georgia, 'Songti SC', 'SimSun', serif;
+  --font-serif: Georgia, 'Songti SC', 'SimSun', serif;
+}
+
+.editor-scope.is-dark {
+  color-scheme: dark;
+
+  --bg: 7 9 12;
+  --surface: 18 21 26;
+  --panel: 24 28 34;
+  --ink: 229 231 235;
+  --muted: 156 163 175;
+  --faint: 105 112 122;
+  --line: 41 46 54;
+  --accent: 125 211 252;
+  --accent-soft: 16 33 45;
+  --code-paper: 13 16 20;
+  --danger: 252 165 165;
+}
+
+@layer components {
+  /* Borderless chrome button — fill appears on hover / pressed only. */
+  .ed-btn {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted transition-colors;
+  }
+  .ed-btn:hover:not(:disabled) {
+    background: rgb(var(--accent-soft));
+    color: rgb(var(--ink));
+  }
+  .ed-btn[aria-pressed='true'],
+  .ed-btn[aria-selected='true'] {
+    background: rgb(var(--accent-soft));
+    color: rgb(var(--ink));
+    font-weight: 600;
+  }
+  .ed-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .ed-btn-primary {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-[13px] font-semibold text-white transition-colors;
+  }
+  .is-dark .ed-btn-primary {
+    color: rgb(7 9 12);
+  }
+  .ed-btn-primary:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+  .ed-btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Sentence-case quiet label for fields and groups. */
+  .ed-label {
+    @apply mb-1.5 block text-[12px] text-muted;
+  }
+  .ed-meta {
+    @apply text-[11px] text-faint;
+  }
+
+  /* Real fields keep a semantic hairline border. */
+  .ed-input {
+    @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm text-ink outline-none placeholder:text-faint focus:border-accent;
+  }
+
+  .ed-popover {
+    @apply rounded-xl border border-line bg-surface p-1.5;
+    box-shadow: 0 9px 32px rgb(37 59 50 / 0.15);
+  }
+  .is-dark .ed-popover {
+    box-shadow: 0 9px 32px rgb(0 0 0 / 0.5);
+  }
+  .ed-popover-item {
+    @apply block w-full rounded-md border-0 bg-transparent px-3 py-2 text-left text-[13px] text-ink transition-colors;
+  }
+  .ed-popover-item:hover {
+    background: rgb(var(--accent-soft));
+  }
+
+  /* Dialog shell: paper surface, one soft shadow, no nested cards. */
+  .ed-dialog {
+    @apply overflow-hidden rounded-xl bg-surface text-ink;
+    box-shadow: 0 14px 50px rgb(35 59 48 / 0.16);
+  }
+  .is-dark .ed-dialog {
+    box-shadow: 0 14px 50px rgb(0 0 0 / 0.6);
+  }
+  .ed-backdrop {
+    background: rgb(41 60 53 / 0.28);
+  }
+  .is-dark .ed-backdrop {
+    background: rgb(0 0 0 / 0.7);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ed-enter {
+    animation: ed-enter 0.16s ease-out;
+  }
+  @keyframes ed-enter {
+    from {
+      opacity: 0.4;
+      transform: translateY(5px);
+    }
+  }
+  .ed-slide {
+    transition: width 0.18s ease-out, max-width 0.18s ease-out, opacity 0.18s ease-out;
+  }
 }

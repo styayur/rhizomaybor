@@ -35,7 +35,7 @@ async function waitForServer(url: string) {
 
 test('export dialog traps focus, closes on Escape and restores the trigger', async ({ page }) => {
   await page.goto('/editor/');
-  await expect(page.getByText('Rhizomaybor', { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('open-export')).toBeVisible();
 
   const trigger = page.getByTestId('open-export');
   await trigger.click();
@@ -149,7 +149,7 @@ test('publishes a website ZIP whose content matches the website 7z', async ({ pa
 
 test('create, edit HTML, change layout, drag, undo, save, export 7z, rebuild and preview', async ({ page, context }, testInfo) => {
   await page.goto('/editor/');
-  await expect(page.getByText('Rhizomaybor', { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('open-export')).toBeVisible();
   const frame = page.frameLocator('[data-testid="site-preview"]');
   await expect(frame.locator('h1').first()).toBeVisible();
 

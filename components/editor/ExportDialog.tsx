@@ -93,52 +93,52 @@ export function ExportDialog({ project, desktopRoot, onRememberRoot, onClose, on
     }
   };
 
-  const actionClass = 'w-full min-w-0 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45';
+  const actionClass = 'ed-btn-primary w-full min-w-0 py-2.5 disabled:cursor-not-allowed';
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
+      className="ed-backdrop fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-dialog-title"
       onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}
     >
-      <div ref={panelRef} className="my-auto w-full max-w-2xl overflow-hidden rounded-2xl bg-bg shadow-2xl">
-        <header className="flex items-start gap-3 px-6 pt-6">
+      <div ref={panelRef} className="ed-dialog ed-enter my-auto w-full max-w-2xl">
+        <header className="flex items-start gap-3 px-6 pt-5">
           <div className="min-w-0">
             <h2 id="export-dialog-title" className="font-display text-2xl text-ink">Export</h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted">Save your work, or publish a standalone website.</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">Save your work, or publish a standalone website.</p>
           </div>
-          <button type="button" data-autofocus onClick={onClose} disabled={Boolean(busy)} aria-label="Close export dialog" className="ml-auto shrink-0 rounded-md px-2.5 py-1.5 text-xs text-muted hover:bg-surface hover:text-ink disabled:opacity-45">Close</button>
+          <button type="button" data-autofocus onClick={onClose} disabled={Boolean(busy)} aria-label="Close export dialog" className="ed-btn ml-auto shrink-0 disabled:opacity-45">Close</button>
         </header>
 
-        <div className="mt-5 grid gap-3 px-6 sm:grid-cols-2">
-          <section className="min-w-0 rounded-xl bg-surface/50 p-4">
+        <div className="mt-4 grid gap-y-5 border-t border-line/60 px-6 pt-4 sm:grid-cols-2 sm:gap-y-0 sm:divide-x sm:divide-line/60">
+          <section className="min-w-0 sm:pr-6">
             <h3 className="font-display text-lg text-ink">Save Project</h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted">Full editable archive. Pick this to continue later or to back up everything.</p>
-            <p className="mt-2.5 rounded-md bg-amber-400/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-200/90">Keeps drafts and private notes. Do not publish this file.</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">Full editable archive. Pick this to continue later or to back up everything.</p>
+            <p className="mt-2.5 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink">Keeps drafts and private notes. Do not publish this file.</p>
             <button
               type="button"
               data-testid="export-project-7z"
               disabled={Boolean(busy)}
               onClick={() => void run('project', '7z')}
-              className={cn(actionClass, 'mt-3.5 bg-accent/15 text-accent hover:bg-accent/25')}
+              className="ed-btn mt-3.5 w-full justify-center border border-line/70 py-2 text-sm disabled:cursor-not-allowed"
             >
               {busy?.mode === 'project' ? `${STAGE_LABEL[stage]}…` : 'Save project (.7z)'}
             </button>
-            {projectValidation.errors.length > 0 && <p className="mt-2 text-[11px] leading-relaxed text-red-300">{projectValidation.errors.length} blocking issue(s)</p>}
+            {projectValidation.errors.length > 0 && <p className="mt-2 text-[11px] leading-relaxed text-danger">{projectValidation.errors.length} blocking issue(s)</p>}
           </section>
 
-          <section className="min-w-0 rounded-xl bg-surface/50 p-4">
+          <section className="min-w-0 sm:pl-6">
             <h3 className="font-display text-lg text-ink">Publish Website</h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted">Deployable static site. Opens on any host, or directly on GitHub Pages.</p>
-            <p className="mt-2.5 rounded-md bg-emerald-400/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-emerald-200/90">Draft and private notes are excluded. Scripts in content are sanitized.</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">Deployable static site. Opens on any host, or directly on GitHub Pages.</p>
+            <p className="mt-2.5 rounded-md bg-emerald-600/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-ink">Draft and private notes are excluded. Scripts in content are sanitized.</p>
             <button
               type="button"
               data-testid="export-website-zip"
               disabled={Boolean(busy)}
               onClick={() => void run('website', 'zip')}
-              className={cn(actionClass, 'mt-3.5 bg-accent text-bg hover:bg-accent/90')}
+              className={cn(actionClass, 'mt-3.5')}
             >
               {busy?.mode === 'website' && busy.format === 'zip' ? `${STAGE_LABEL[stage]}…` : 'Publish website (.zip)'}
             </button>
@@ -147,29 +147,29 @@ export function ExportDialog({ project, desktopRoot, onRememberRoot, onClose, on
               data-testid="export-website-7z"
               disabled={Boolean(busy)}
               onClick={() => void run('website', '7z')}
-              className="mt-2 w-full min-w-0 rounded-lg px-3 py-1.5 text-xs text-muted transition-colors hover:bg-surface hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
+              className="ed-btn mt-1.5 w-full justify-center py-1.5 text-[12px] disabled:cursor-not-allowed"
             >
               {busy?.mode === 'website' && busy.format === '7z' ? `${STAGE_LABEL[stage]}…` : 'Same site as .7z'}
             </button>
-            {websiteValidation.errors.length > 0 && <p className="mt-2 text-[11px] leading-relaxed text-red-300">{websiteValidation.errors.length} blocking issue(s)</p>}
+            {websiteValidation.errors.length > 0 && <p className="mt-2 text-[11px] leading-relaxed text-danger">{websiteValidation.errors.length} blocking issue(s)</p>}
           </section>
         </div>
 
-        <div className="mt-4 px-6" aria-live="polite" aria-atomic="true">
+        <div className="mt-4 px-6 pb-5" aria-live="polite" aria-atomic="true">
           {busy && (
             <div className="mb-3 flex items-center gap-3">
-              <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-surface" role="presentation">
+              <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-accent-soft" role="presentation">
                 <div className="h-full w-2/5 animate-pulse rounded-full bg-accent/70" />
               </div>
-              <button type="button" data-testid="export-cancel" onClick={() => { cancelRef.current = true; }} className="shrink-0 rounded-md px-2.5 py-1 text-xs text-muted hover:bg-surface hover:text-ink">Cancel</button>
+              <button type="button" data-testid="export-cancel" onClick={() => { cancelRef.current = true; }} className="ed-btn shrink-0">Cancel</button>
             </div>
           )}
           {status && (
             <div
               {...(status.tone === 'error' ? { role: 'alert' } : {})}
               className={cn(
-                'max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-xs leading-relaxed',
-                status.tone === 'error' ? 'bg-red-500/10 text-red-200' : status.tone === 'done' ? 'bg-emerald-500/10 text-emerald-200' : 'bg-surface/60 text-muted',
+                'max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[12px] leading-relaxed',
+                status.tone === 'error' ? 'bg-danger/10 text-danger' : status.tone === 'done' ? 'bg-accent-soft/70 text-ink' : 'bg-code text-muted',
               )}
             >
               {status.text}
@@ -177,9 +177,9 @@ export function ExportDialog({ project, desktopRoot, onRememberRoot, onClose, on
           )}
         </div>
 
-        <details className="mt-4 border-t border-line/60 px-6 py-3">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-[11px] text-faint hover:text-muted [&::-webkit-details-marker]:hidden">
-            <span aria-hidden="true" className="grid h-4 w-4 shrink-0 place-items-center rounded-full border border-line font-mono text-[9px]">i</span>
+        <details className="border-t border-line/60 px-6 py-3">
+          <summary className="flex cursor-pointer list-none items-center gap-2 text-[12px] text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+            <span aria-hidden="true" className="grid h-4 w-4 shrink-0 place-items-center rounded-full border border-line font-display text-[10px]">i</span>
             Technical details
           </summary>
           <p className="mt-2 text-[11px] leading-relaxed text-faint">
