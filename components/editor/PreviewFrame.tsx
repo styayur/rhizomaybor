@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useImperativeHandle, useLayoutEffect, useState, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import type { SiteProject } from '@/lib/project/schema';
 import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
@@ -275,7 +276,8 @@ export function PreviewFrame(props: PreviewFrameProps) {
       if (held || editing.current?.contains(target)) return;
       const hit = hitTest(target, pageId);
       if(event.shiftKey && hit.kind==='component')return latest.current.toggle(hit);
-      onSelect(hit);
+      // Native events in the sandbox do not go through React's discrete event priority.
+      flushSync(() => onSelect(hit));
       if (event.detail === 2) latest.current.onActivate(hit);
     };
     const key = (event: KeyboardEvent) => {

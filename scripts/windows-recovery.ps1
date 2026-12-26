@@ -134,6 +134,8 @@ function Test-Editor([string]$phase) {
     }
 }
 Install-PackageForTest $old
+node scripts/windows-installed.mjs $exe $root upgrade-seed
+if ($LASTEXITCODE) { throw 'Historical WebView2 edit failed' }
 Test-Editor 'legacy'
 Install-PackageForTest $candidate
 Test-Editor 'edit'
@@ -144,8 +146,31 @@ for ($i=0; $i -lt 50 -and (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 40
 if (Test-Path $exe) { throw 'Uninstall failed' }
 Install-PackageForTest $candidate
 Test-Editor 'read'
+# Limit the low-space experiment to a new disposable virtual volume.
+$volume = "$root\small.vhd"
+$mount = "$root\limited"
+New-Item -ItemType Directory -Path $mount | Out-Null
+@"
+create vdisk file="$volume" maximum=64 type=expandable
+select vdisk file="$volume"
+attach vdisk
+create partition primary
+format fs=ntfs quick label=RhizoTest
+assign mount="$mount"
+"@ | Set-Content "$root\volume.txt" -Encoding ascii
+diskpart /s "$root\volume.txt"
+if ($LASTEXITCODE) { throw 'Cannot prepare isolated disk space test' }
+$disk = Get-Volume -FilePath "$mount\"
+if ($disk.FileSystemLabel -ne 'RhizoTest' -or !$disk.Size -or $disk.Size -gt 64MB) { throw 'Unexpected test volume' }
+$file = [IO.File]::Create("$mount\ballast")
+try { $file.SetLength($disk.SizeRemaining - 4MB) } finally { $file.Dispose() }
 $before = (Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash
-node scripts/windows-installed.mjs $exe $root
-if ($LASTEXITCODE) { throw 'Installed recovery verification failed' }
+try {
+    node scripts/windows-installed.mjs $exe $root
+    if ($LASTEXITCODE) { throw 'Installed recovery verification failed' }
+} finally {
+    @("select vdisk file=`"$volume`"", 'detach vdisk') | Set-Content "$root\detach.txt" -Encoding ascii
+    diskpart /s "$root\detach.txt"
+}
 if ((Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash -ne $before) { throw 'Unrelated project modified' }
 if (Get-Process rhizomaybor-desktop -ErrorAction SilentlyContinue) { throw 'Unexpected background process' }

@@ -32,8 +32,6 @@ import { EditorInfoPanel } from './EditorInfoPanel';
 import { cn } from '@/lib/utils';
 
 const DEMO_PROJECT = siteProjectSchema.parse(demoRaw);
-// A remembered folder alone is never permission to overwrite a project.
-
 const EDITOR_THEME_KEY = 'rhizomaybor.editor.theme';
 
 type ContentTarget =
@@ -176,7 +174,9 @@ export function EditorShell() {
         const saved = await persist(root);
         notify(`Saved project to ${saved}`);
       } else {
-        downloadText(serializeProject(state.project), `${state.project.slug}.rhizomaybor.json`);
+        const text = serializeProject(state.project);
+        importProjectJson(text);
+        downloadText(text, `${state.project.slug}.rhizomaybor.json`);
         dispatch({ type: 'markSaved', project: state.project });
         notify('Project JSON downloaded');
       }
@@ -628,6 +628,7 @@ const project = state.project;
           }, 'changed asset visibility')} onCollapse={close} />}
         {panel?.kind==='templates' && <TemplatePicker close={close} choose={next=>{
           if(dirty&&!window.confirm('Start a new project? Undo can restore your previous project.'))return;
+          disk.current = null;
           setDesktopRoot(null);
           replaceWithHistory(next,'created from template');
           openPage(next.pages[0].id);
@@ -652,7 +653,7 @@ const project = state.project;
           project={project} baseline={state.baseline} selection={selection} onSelect={setSelection} onComponentProperty={changeProperty}
           onImage={file => { if (selection.kind === 'component' && file.type.startsWith('image/')) void importAssets([file], selection); }}
           onComponentSettings={(sectionId, componentId, patch) => dispatch({ type: 'update-project', label: 'updated component settings', updater: (project) => updateComponentSettings(project, pageId, sectionId, componentId, patch) })} onSection={(sectionId, patch) => dispatch({ type: 'update-project', label: 'updated section', updater: (project) => updateSection(project, pageId, sectionId, patch) })} onPage={(id, patch) => dispatch({ type: 'update-project', label: 'updated page', updater: (project) => updatePage(project, id, patch) })} onNavigation={(id, patch) => dispatch({ type: 'update-project', label: 'updated navigation', updater: (project) => ({ ...project, navigation: { ...project.navigation, items: project.navigation.items.map((item) => item.id === id ? { ...item, ...patch } : item) } }) })} onTheme={(patch: ThemePatch) => dispatch({ type: 'update-project', label: 'updated theme', updater: (project) => updateTheme(project, patch) })} onDeleteComponent={() => run('delete')} onDeleteSection={() => run('delete')} onOpenContent={openComponentContent} onCollapse={close} />}
-        {recovery && <div className="ed-enter absolute inset-x-4 top-3 z-[80] mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line border-l-4 border-l-amber-500 bg-surface px-4 py-3 shadow-[0_9px_32px_rgba(37,59,50,0.15)]"><div className="min-w-0 flex-1 basis-64"><p className="text-sm text-ink">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ed-btn-primary" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="ed-btn border border-line/70" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
+        {recovery && <div className="ed-enter absolute inset-x-4 top-3 z-[80] mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line border-l-4 border-l-amber-500 bg-surface px-4 py-3 shadow-[0_9px_32px_rgba(37,59,50,0.15)]"><div className="min-w-0 flex-1 basis-64"><p className="text-sm text-ink">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ed-btn-primary" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); disk.current = null; setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="ed-btn border border-line/70" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
       </div>
 
       {contentTarget && <ContentEditor source={sourceMode} title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => { setContentTarget(null); setSourceMode(false); }} />}

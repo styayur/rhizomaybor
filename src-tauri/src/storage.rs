@@ -110,8 +110,30 @@ pub fn save(root: &Path, json: &str, expected: Option<&str>) -> Result<String, S
     }
     // Neither destination is truncated. Interruptions between the two renames
     // leave complete but different files. Refuse to pick a winner on next open.
+    let rollback = previous
+        .as_ref()
+        .map(|text| stage(&primary, text.as_bytes()))
+        .transpose()
+        .map_err(io_error)?;
+    if read(&primary)? != previous || read(&mirror)? != other {
+        return Err(CONFLICT.into());
+    }
     fs::rename(&a.0, &primary).map_err(io_error)?;
-    fs::rename(&b.0, &mirror).map_err(|e| format!("{CONFLICT} {e}"))?;
+    let commit = match read(&mirror) {
+        Ok(current) if current == other => fs::rename(&b.0, &mirror).map_err(io_error),
+        _ => Err(CONFLICT.into()),
+    };
+    if let Err(error) = commit {
+        if read(&primary)?.as_deref() != Some(json) {
+            return Err(CONFLICT.into());
+        }
+        match rollback {
+            Some(file) => fs::rename(&file.0, &primary),
+            None => fs::remove_file(&primary),
+        }
+        .map_err(|e| format!("{CONFLICT} Rollback failed: {e}"))?;
+        return Err(error);
+    }
     Ok(primary.to_string_lossy().into_owned())
 }
 
@@ -139,6 +161,17 @@ mod tests {
             assert!(load(&root).is_err());
             assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "external");
             fs::write(root.join(path), "two").unwrap();
+        }
+        #[cfg(windows)]
+        for name in [PRIMARY, MIRROR] {
+            let file = root.join(name);
+            let old = fs::metadata(&file).unwrap().permissions();
+            let mut readonly = old.clone();
+            readonly.set_readonly(true);
+            fs::set_permissions(&file, readonly).unwrap();
+            assert!(save(&root, "three", Some("two")).is_err());
+            assert_eq!(load(&root).unwrap(), "two");
+            fs::set_permissions(&file, old).unwrap();
         }
         fs::remove_dir_all(root).unwrap();
     }

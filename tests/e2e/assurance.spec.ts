@@ -1,0 +1,61 @@
+import { test, expect } from '@playwright/test';
+
+test('invalid titles cannot rotate a good desktop save or its backup', async ({ page }) => {
+  const writes: string[] = [];
+  await page.exposeFunction('captureWrite', (text: string) => {
+    writes.push(text);
+  });
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        async invoke(command: string, args: { projectJson: string }) {
+          if (command === 'plugin:dialog|open') return 'C:/fictional';
+          if (command !== 'save_project') throw new Error('Unexpected IPC: ' + command);
+          await (window as unknown as { captureWrite(text: string): Promise<void> }).captureWrite(
+            args.projectJson,
+          );
+          return 'C:/fictional/.rhizomaybor/project.json';
+        },
+      },
+    });
+  });
+  await page.goto('/editor/');
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('');
+  for (const action of ['Save', 'Save to another folder', 'Build', 'Ctrl+S']) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (action === 'Ctrl+S') await page.keyboard.press('Control+s');
+      else {
+        await page.getByTestId('project-menu').click();
+        await page.getByRole('menuitem', { name: action, exact: true }).click();
+      }
+      await expect(page.getByRole('alert')).toContainText('pages.0.title');
+      await expect(page.getByTestId('save-project')).toContainText('Unsaved');
+      await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+      expect(writes).toEqual([]);
+    }
+  }
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('Restored title');
+  await page.getByTestId('save-project').click();
+  await expect(page.getByText(/Saved project to/)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0]).pages[0].title).toBe('Restored title');
+});
+
+test('content dialog contains keyboard focus and Escape restores a usable target', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/editor/');
+  await page.getByTestId('left-expand').click();
+  await page.getByTestId('left-content-tab').click();
+  await page.getByTestId('document-doc-post-building-a-garden').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('content-mode-source').click();
+  await dialog.locator('button').first().focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+});
