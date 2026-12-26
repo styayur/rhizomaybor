@@ -14,3 +14,5 @@ Thirty alternating pairs in fresh Chromium contexts use 1440 × 900, first visib
 The [Windows job](../.github/workflows/desktop.yml) verifies installer identity and launches the installed binaries. Only the disposable runner uses loopback WebView2 automation. Its instrumented dialog driver is separate. Process termination cannot establish reboot or power-loss safety. Qualify those on a restartable test machine, recording the exact installer, Windows build, WebView2 version, pre-reboot file hashes, autosave commit and post-reboot recovery. Do not restart a user's working machine.
 
 Use the [desktop guide](desktop.md) for signature, checksum and recovery limitations. Record independent checks against the actual commit and published bytes. A successful workflow alone cannot establish that a published site or a user project works.
+
+In Editor guide → Shortcuts, disable single-character shortcuts to avoid accidental activation from dictation. The information button remains available. The preference stays in this browser profile when local storage is available. It is excluded from project JSON.

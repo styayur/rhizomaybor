@@ -84,6 +84,14 @@ export function EditorShell() {
   }), []);
   const [showExport, setShowExport] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
+  const [singleKeys, setSingleKeys] = useState(true);
+  useEffect(() => {
+    try { setSingleKeys(localStorage.getItem('rhizomaybor.singleKeys') !== 'off'); } catch { /* optional preference */ }
+  }, []);
+  function changeSingleKeys(enabled: boolean) {
+    setSingleKeys(enabled);
+    try { localStorage.setItem('rhizomaybor.singleKeys', enabled ? 'on' : 'off'); } catch { /* session only */ }
+  }
   const [editorTheme, setEditorTheme] = useState<'light' | 'dark'>(() => {
     try { return window.localStorage.getItem(EDITOR_THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
   });
@@ -643,6 +651,7 @@ const project = state.project;
     }
     if (mod && key==='g' && selection.kind==='component') {event.preventDefault();run(event.shiftKey?'ungroup':'group');return;}
     if (event.altKey && key==='m' && selection.kind==='component') {event.preventDefault();run('moveTo');return;}
+    if (!mod && !singleKeys) return;
     const id = mod ? ({ s: 'save', z: event.shiftKey ? 'redo' : 'undo', y: 'redo' }[key])
       : ({ '[': 'tree', ']': 'properties', '/': 'insert', '?': 'info' }[key]);
     if (id && !event.altKey) {
@@ -742,7 +751,7 @@ const project = state.project;
 
       {contentTarget && <ContentEditor source={sourceMode} title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => { setContentTarget(null); setSourceMode(false); }} />}
       {showExport && <ExportDialog project={state.project} desktopRoot={desktopRoot} onRememberRoot={rememberRoot} onClose={() => setShowExport(false)} onExported={notify} />}
-      {showInfo && <EditorInfoPanel project={state.project} onClose={() => setShowInfo(false)} />}
+      {showInfo && <EditorInfoPanel singleKeys={singleKeys} onSingleKeys={changeSingleKeys} project={state.project} onClose={() => setShowInfo(false)} />}
       {toast && <div className={cn('ed-enter fixed bottom-20 left-1/2 z-[120] max-w-[min(92vw,560px)] -translate-x-1/2 rounded-lg px-4 py-2 text-xs leading-relaxed shadow-lg', toast.tone === 'error' ? 'border border-danger/40 bg-surface text-danger' : 'bg-[#263d37] text-white')} role={toast.tone === 'error' ? 'alert' : 'status'}>{toast.message} {toast.tone === 'error' && <button aria-label="Dismiss" onClick={() => setToast(null)}>×</button>}</div>}
     </div>
   );
