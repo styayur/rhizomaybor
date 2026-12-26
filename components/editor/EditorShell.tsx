@@ -59,6 +59,7 @@ export function EditorShell() {
   const [state, dispatch] = useReducer(editorReducer, DEMO_PROJECT, createEditorState);
   const [pageId, setPageId] = useState(DEMO_PROJECT.pages[0].id);
   const [at,setAt]=useState<Breakpoint>('base');
+  const [clipboard,setClipboard] = useState<{project:SiteProject; roots:import('@/lib/project/schema').Component[]}>();
   const [batch,setBatch]=useState<string[]>([]);
   const [selection, focusSelection] = useState<EditorSelection>({ kind: 'page', pageId });
   const setSelection=(target:EditorSelection)=>{
@@ -373,8 +374,11 @@ const project = state.project;
     const nextPage=result.project.pages.find(p=>p.id===page.id)!;
     const id=result.event.ids[0];
     const place=id && locate(nextPage,id);
-    if (place) setSelection({kind:'component',pageId:page.id,sectionId:place.section.id,componentId:id});
-    else if(command.op==='remove'||command.op==='ungroup') setSelection({kind:'page',pageId:page.id});
+    if (place && result.event.ids.length > 1) {
+      focusSelection({kind:'component',pageId:page.id,sectionId:place.section.id,componentId:id});
+      setBatch(result.event.ids);
+    } else if (place) setSelection({kind:'component',pageId:page.id,sectionId:place.section.id,componentId:id});
+    else if(command.op==='remove'||command.op==='deleteMany'||command.op==='ungroup') setSelection({kind:'page',pageId:page.id});
     return true;
   }
   function toggle(target:Extract<EditorSelection,{kind:'component'}>) {
@@ -515,7 +519,18 @@ const project = state.project;
         }
         add('moveTo','Move to…',()=>setPanel({kind:'move',id:c.id}));
         add('group','Group selection',()=>apply({op:'group',ids:selected.includes(c.id)?selected:[c.id]}));
-        add('delete','Delete component',()=>apply({op:'remove',id:c.id}),true);
+        const ids = selected.includes(c.id) ? selected : [c.id];
+        add('delete', ids.length > 1 ? 'Delete ' + ids.length + ' components' : 'Delete component',
+          () => apply({op:'deleteMany',ids}),true);
+        add('stash','Copy blocks',()=>{
+          const roots = ids.map(id => locate(page,id)!);
+          if (roots.some(p=>p.id!==roots[0].id)) return notify('Select siblings to copy together.','error');
+          setClipboard({ project, roots:roots.sort((a,b)=>a.index-b.index).map(p=>p.node) });
+          notify('Copied '+ids.length+' block(s). Select a destination and paste.');
+        });
+        if (clipboard && clipboard.project.id===project.id && src) {
+          add('paste','Paste after',()=>apply({op:'paste',roots:clipboard.roots,parent:src.id,index:src.index+1}));
+        }
       }
     }
     return commands;
@@ -535,7 +550,7 @@ const project = state.project;
     (available.edit ?? available.replace ?? available.content ?? available.properties).run();
   };
   const menuIds = menu?.kind === 'project' ? ['save', 'saveAs', 'import', 'templates', 'folder', 'build', 'info']
-    : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','inside','before','after','copy','moveTo','up','down','group','ungroup','delete']
+    : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','inside','before','after','copy','stash','paste','moveTo','up','down','group','ungroup','delete']
     : selection.kind === 'navigation' ? ['properties', 'tree', 'preview']
     : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
 
@@ -558,6 +573,11 @@ const project = state.project;
       return;
     }
     if (menu) return;
+    if (mod && !event.shiftKey && selection.kind==='component' && (key==='c'||key==='v')) {
+      const name = key==='c'?'stash':'paste';
+      if (commands[name] && !window.getSelection()?.toString()) {event.preventDefault();run(name);}
+      return;
+    }
     if (mod && key==='g' && selection.kind==='component') {event.preventDefault();run(event.shiftKey?'ungroup':'group');return;}
     if (event.altKey && key==='m' && selection.kind==='component') {event.preventDefault();run('moveTo');return;}
     const id = mod ? ({ s: 'save', z: event.shiftKey ? 'redo' : 'undo', y: 'redo' }[key])

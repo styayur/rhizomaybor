@@ -87,7 +87,12 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
       const definition=COMPONENT_BY_TYPE.get(raw.type);
       seenObjectIds(raw.id,componentPath+'.id');
       if (!definition) {
-        errors.push(issue(componentPath,'Unknown component type "' +raw.type+'".'));
+        // Keep opaque source for recovery. Never resolve a hidden/cyclic link
+        // or publish content whose semantics are unknown to this version.
+        const blocking = options.forExport === 'website' || Boolean(raw.sharedId);
+        (blocking ? errors : warnings).push(issue(componentPath,
+          'Unknown component type "' + raw.type + '". Source retained. Replace before publishing.',
+          blocking ? 'error' : 'warning'));
         continue;
       }
       if (depth===0 && layout && !definition.allowedLayouts.includes(layout)) {

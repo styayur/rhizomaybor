@@ -168,7 +168,8 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
       case 'html':
         return `<div class="html-block">${renderRichValue(componentPropertyValue(component, 'body'), 'html', options.sanitize)}</div>`;
       default:
-        return `<div class="unsupported-component">Unsupported component: ${escapeHtml(component.type)}</div>`;
+        return '<div class="unsupported-component">Unsupported component: ' + escapeHtml(component.type) +
+          (options.editable ? '<pre>' + escapeHtml(JSON.stringify(component.props, null, 2)) + '</pre>' : '') + '</div>';
     }
   })();
   const edit = options.editable

@@ -100,7 +100,9 @@ export function PreviewFrame(props: PreviewFrameProps) {
       if (target.dataset.place!==place) target.dataset.place=place;
     }else{
       const index=inner||!node?body.children.length:Array.from(body.children).indexOf(node)+Number(after);
-      latest.current.apply({op:'move',id:drag.id,parent:id,index});
+      const {selected,apply}=latest.current;
+      if(selected.length>1 && selected.includes(drag.id)) apply({op:'moveMany',ids:selected,parent:id,index});
+      else apply({op:'move',id:drag.id,parent:id,index});
     }
     return true;
   },[clear]);

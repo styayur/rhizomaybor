@@ -1,7 +1,7 @@
 import { createComponent, generateId } from './registry';
-import type { Component, SiteProject } from './schema';
+import { componentSchema, type Component, type SiteProject } from './schema';
 import { assertValidProject } from './validation';
-import { canMove, copyNode, locate, parents, resolveNode, walk } from './tree';
+import { canMove, copyNode, parents, resolveNode, walk, type Place } from './tree';
 import { breakpoints, validStyle, type Breakpoint, type StyleKey, type Style } from './design';
 
 export type Destination = { parent: string; index: number };
@@ -11,6 +11,9 @@ export type EditCommand =
   | ({ op: 'instance'; definition: string } & Destination)
   | { op: 'copy' | 'remove' | 'ungroup' | 'detach' | 'sync' | 'resetInstance'; id: string }
   | { op: 'group'; ids: string[] }
+  | { op: 'deleteMany'; ids: string[] }
+  | ({ op: 'paste'; roots: Component[] } & Destination)
+  | ({ op: 'moveMany'; ids: string[] } & Destination)
   | { op: 'design'; ids: string[]; at: Breakpoint; patch: Partial<Record<StyleKey, string | null>> }
   | { op: 'define'; id: string; name: string }
   | { op: 'forget'; definition: string }
@@ -38,12 +41,27 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
     const page = project.pages.find((p) => p.id === pageId);
     if (!page) throw new Error('Page not found.');
     const all = parents(page);
+    const indexById = new Map<string, Place>();
+    for (const parent of all)
+      parent.items.forEach((node, index) => indexById.set(node.id, { ...parent, index, node }));
     const ids: string[] = [];
     const find = (id: string) => {
-      const place = locate(page, id);
+      const place = indexById.get(id);
       if (!place) throw new Error('Selection no longer exists.');
       return place;
     };
+    function selection(input: string[]) {
+      const keys = new Set(input);
+      const places = input.map(find);
+      if (
+        !input.length ||
+        keys.size !== input.length ||
+        places.some((place) => place.ancestors.some((id) => keys.has(id)))
+      ) {
+        throw new Error('Choose distinct blocks without their parents.');
+      }
+      return places;
+    }
     const definition = (id: string) => {
       const entry = project.sharedComponents?.find((d) => d.id === id);
       if (!entry) throw new Error('Shared definition not found.');
@@ -54,19 +72,45 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
       let index = command.index;
       if (!dest || !Number.isInteger(index) || index < 0 || index > dest.items.length)
         throw new Error('Invalid insertion point.');
-      let node: Component;
-      if (command.op === 'move') {
-        const src = find(command.id);
-        if (!canMove(project, src, dest))
-          throw new Error('This move would violate the layout, depth or capacity limit.');
-        if (src.id === dest.id && src.index < index) index--;
-        if (src.id === dest.id && src.index === index) throw new Error('Already in this position.');
-        [node] = src.items.splice(src.index, 1);
-      } else if (command.op === 'instance') {
-        node = link(definition(command.definition).root, command.definition);
-      } else node = createComponent(command.type);
-      dest.items.splice(index, 0, node);
-      ids.push(node.id);
+      if (command.op === 'paste' || command.op === 'moveMany') {
+        let nodes: Component[];
+        if (command.op === 'moveMany') {
+          const selected = selection(command.ids);
+          if (selected.some((p) => p.id !== selected[0].id || !canMove(project, p, dest))) {
+            throw Error('Choose siblings and a compatible destination.');
+          }
+          selected.sort((a, b) => a.index - b.index);
+          nodes = selected.map((p) => p.node);
+          for (const p of selected.reverse()) {
+            if (p.id === dest.id && p.index < index) index--;
+            p.items.splice(p.index, 1);
+          }
+        } else {
+          if (!command.roots.length || command.roots.length > dest.limit)
+            throw Error('Invalid clipboard size.');
+          nodes = command.roots.map((root) => copyNode(componentSchema.parse(root)));
+        }
+        if (dest.items.length + nodes.length > dest.limit) throw Error('Destination full.');
+        dest.items.splice(index, 0, ...nodes);
+        ids.push(...nodes.map((n) => n.id));
+      } else {
+        let node: Component;
+        if (command.op === 'move') {
+          const src = find(command.id);
+          if (!canMove(project, src, dest))
+            throw new Error('This move would violate the layout, depth or capacity limit.');
+          if (src.id === dest.id && src.index < index) index--;
+          if (src.id === dest.id && src.index === index) throw new Error('Already in this position.');
+          [node] = src.items.splice(src.index, 1);
+        } else if (command.op === 'instance') {
+          node = link(definition(command.definition).root, command.definition);
+        } else node = createComponent(command.type);
+        dest.items.splice(index, 0, node);
+        ids.push(node.id);
+      }
+    } else if (command.op === 'deleteMany') {
+      const places = selection(command.ids).sort((a, b) => b.index - a.index);
+      for (const p of places) p.items.splice(p.index, 1);
     } else if (command.op === 'group') {
       const places = command.ids.map(find).sort((a, b) => a.index - b.index);
       const first = places[0];
