@@ -142,6 +142,30 @@ test('publishes a website ZIP whose content matches the website 7z', async ({ pa
       `content differs for ${file}`,
     ).toBe(true);
   }
+  // Fetch every page of both standalone sites with no garden host present.
+  for (const [offset, root] of [zipOut, sevenZipOut].entries()) {
+    const port = String(4188 + offset);
+    const server = spawn(process.execPath, ['scripts/serve-static.mjs', root, port], { stdio: 'ignore' });
+    const site = await page.context().newPage();
+    const origin = 'http://127.0.0.1:' + port;
+    try {
+      await waitForServer(origin + '/');
+      let count = 0;
+      for (const file of zipFiles.filter(path => path.endsWith('.html'))) {
+        await site.goto(origin + '/' + file);
+        const images = site.locator('img');
+        for (const img of await images.all()) {
+          await img.scrollIntoViewIfNeeded();
+          await expect.poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+          count++;
+        }
+      }
+      expect(count).toBeGreaterThan(0);
+    } finally {
+      await site.close();
+      server.kill();
+    }
+  }
   const indexHtml = fs.readFileSync(path.join(zipOut, 'index.html'), 'utf8');
   expect(indexHtml).not.toContain('EXAMPLE_DRAFT_MUST_NOT_PUBLISH_9f21');
   expect(indexHtml).not.toContain('EXAMPLE_PRIVATE_MUST_NOT_PUBLISH_2d84');

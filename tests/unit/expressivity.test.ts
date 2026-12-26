@@ -250,3 +250,28 @@ it('limits formula rendering to prose and leaves source untouched', async () => 
     ),
   ).not.toContain('href="javascript:');
 });
+
+describe('standalone garden images', () => {
+  it('binds legacy Markdown and HTML images to the local file without rewriting source or code', async () => {
+    const project = demoProject();
+    project.config.basePath = '/notebook/';
+    const doc = project.contentDocuments.find(d => d.slug === 'building-a-garden')!;
+    const original = doc.body;
+    doc.body += '\n\n`/garden-assets/leaf.svg`\n\n<img src="/garden-assets/leaf.svg?v=2#mark" alt="Leaf">';
+    const built = await buildStandaloneSite(project, sanitizeServerHtml);
+    const article = String(built.files.find(f => f.path === 'writing/building-a-garden/index.html')!.content);
+    expect(article).toContain('src="/notebook/assets/leaf.svg"');
+    expect(article).toContain('src="/notebook/assets/leaf.svg?v=2#mark"');
+    expect(article).toContain('<code>/garden-assets/leaf.svg</code>');
+    expect(doc.body.startsWith(original)).toBe(true);
+    expect(built.files.filter(f => f.path === 'assets/leaf.svg')).toHaveLength(1);
+  });
+
+  it.each(['private', 'draft'] as const)('withholds a %s asset in a legacy document', async status => {
+    const project = demoProject();
+    project.assets[0].status = status;
+    const { files } = await buildStandaloneSite(project, sanitizeServerHtml);
+    expect(files.some(f => f.path.endsWith('leaf.svg'))).toBe(false);
+    expect(files.some(f => String(f.content).includes('leaf.svg'))).toBe(false);
+  });
+});

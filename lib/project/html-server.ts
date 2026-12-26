@@ -1,3 +1,4 @@
+import type { ImageResolver } from './content';
 import sanitizeHtml from 'sanitize-html';
 import {
   SAFE_ATTRIBUTES,
@@ -6,7 +7,7 @@ import {
   safeDynamicTags,
 } from './html-policy';
 
-export function sanitizeServerHtml(html: string): string {
+export function sanitizeServerHtml(html: string, resolveImage?: ImageResolver): string {
   return sanitizeHtml(html, {
     allowedTags: [...SAFE_TAGS, ...safeDynamicTags(html)],
     allowedAttributes: {
@@ -19,6 +20,15 @@ export function sanitizeServerHtml(html: string): string {
     enforceHtmlBoundary: true,
     transformTags: {
       script: 'script-removed',
+      img(tagName, attribs) {
+        if (resolveImage && attribs.src) {
+          const src = resolveImage(attribs.src);
+          if (src !== attribs.src) delete attribs.srcset;
+          if (src) attribs.src = src;
+          else delete attribs.src;
+        }
+        return { tagName, attribs };
+      },
     },
     exclusiveFilter(frame) {
       return frame.tag === 'script-removed';

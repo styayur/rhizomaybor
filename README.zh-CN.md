@@ -10,7 +10,7 @@
 
 [用户指南](docs/user-guide.md) · [English](README.md)
 
-**v0.8.0 · Expressivity** — 创建响应式布局、跨容器移动和编组、复用共享组件，或从六款双语项目开始。双击原位编辑，右键、长按或 Shift+F10 打开操作菜单。[布局与共享指南](docs/user-guide.md#arrange-a-page) · [发行变更](CHANGELOG.md#080---2026-12-26)
+**v0.8.1 · Expressivity** — 创建响应式布局、跨容器移动和编组、复用共享组件，或从六款双语项目开始。双击原位编辑，右键、长按或 Shift+F10 打开操作菜单。[布局与共享指南](docs/user-guide.md#arrange-a-page) · [发行变更](CHANGELOG.md#081---2026-12-26)
 
 导入支持无加密、无链接的 7z 项目，压缩与展开体积上限均为 256 MiB，条目上限为 10,000。网站媒体使用本地文件或嵌入数据。
 

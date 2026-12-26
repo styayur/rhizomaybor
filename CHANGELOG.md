@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## Unreleased
 
+## [0.8.1] - 2026-12-26
+
+### Expressivity
+
+- Restore embedded garden images in standalone exports. A legacy Markdown path in the demo article pointed to a directory used only by the garden host. Open the original project and export again to rebuild older sites.
+- Check images on every HTML page of both browser-generated website archives. The editable document source and Schema 0.5.0 remain unchanged.
+
 ## [0.8.0] - 2026-12-26
 
 ### Expressivity
