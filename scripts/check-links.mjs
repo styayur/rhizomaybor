@@ -25,6 +25,7 @@ function internalTarget(rawHref, fromFile) {
     pathname = decodeURIComponent(url.pathname);
     if (basePath) {
       const prefix = `/${basePath}`;
+      if (pathname.startsWith('/garden-assets/') && prefix !== '/garden-assets') return [];
       if (pathname === prefix) pathname = '/';
       else if (pathname.startsWith(`${prefix}/`)) pathname = pathname.slice(prefix.length);
     }

@@ -23,6 +23,14 @@ test('GitHub Pages subpath build loads the garden and visual editor', async ({ b
     await expect(page.locator('body')).toContainText('Alex Example');
     await expect(page.locator('a[href="/writing/"]')).toHaveCount(0);
 
+    await expect(page.getByRole('link', {name:'RSS',exact:true})).toHaveAttribute('href','/rhizomaybor/feed.xml');
+    await page.goto('http://127.0.0.1:4175/rhizomaybor/writing/building-a-garden/');
+    const leaf = page.getByRole('img', {name: 'A simple leaf illustration'});
+    await expect(leaf).toHaveAttribute('src', '/rhizomaybor/garden-assets/leaf.svg');
+    await expect.poll(() => leaf.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await page.reload();
+    await expect.poll(() => leaf.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+
     await page.goto('http://127.0.0.1:4175/rhizomaybor/editor/');
     await expect(page.getByTestId('open-export')).toBeVisible();
     await expect(page.getByTestId('site-preview')).toBeVisible();
