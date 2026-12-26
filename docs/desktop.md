@@ -42,9 +42,9 @@ The installer is unsigned unless the release environment supplies a Windows code
 
 Releases published so far are unsigned, so Windows has no vendor reputation to check against. Expect:
 
-1. **SmartScreen** on first run: the "Windows protected your PC" dialog. Choose **More options → Save and Open** (or **Run another app** if you downloaded the `.exe` directly). SmartScreen is warning that the file is unrecognized, not that it is malicious.
-2. **Mark-of-the-Web**: if the download came from a browser, right-click the installer → **Properties** → **Unblock**, then run it.
-3. **Antivirus**: some engines flag unsigned NSIS installers heuristically. If it blocks, submit the file to the vendor rather than disabling protection.
+1. **SmartScreen** may warn that Windows has no trusted publisher reputation.
+2. A browser download may carry a Mark-of-the-Web warning. Keep Windows protections enabled. Stop if you cannot verify the source.
+3. Submit suspected false positives to your antivirus vendor for review.
 
 Verify what you downloaded before installing. Each release publishes `rhizomaybor-<version>-sha256sums.txt` covering the installer:
 
@@ -54,7 +54,15 @@ Get-FileHash -Algorithm SHA256 .\Rhizomaybor_<version>_x64-setup.exe
 
 Compare the result with the `...-setup.exe` line in that file. A mismatch means the download is corrupt or tampered with — do not install it; report it instead.
 
-Signing is a release-environment dependency, not an application feature: when a certificate is configured the same build pipeline produces a signed installer, and the verification steps above still apply.
+From Assurance onward, check windows-manifest.json and inspect Get-AuthenticodeSignature on the downloaded installer. NotSigned means the release is unsigned. Verify the source identity separately with GitHub CLI.
+
+```powershell
+gh attestation verify .\Rhizomaybor_<version>_x64-setup.exe --repo styayur/rhizomaybor --signer-workflow styayur/rhizomaybor/.github/workflows/release.yml
+```
+
+Check the verified ref and SHA against the release tag. The npm inventory includes build dependencies. The Windows Cargo graph includes build crates and local patches. Neither inventory describes the separately installed WebView2 runtime. NSIS uses current-user installation.
+
+Maintainers may provision an authorized code-signing PFX in the RHIZO_PFX secret (base64), its password in RHIZO_PASSWORD and its pinned certificate thumbprint in RHIZO_SIGNER (repository variable). Use only a provider that permits this storage model. The tag job checks trust, timestamp and signer on both binaries. A partial configuration stops the job. Leave all three unset for the explicitly unsigned path. Never put signing credentials into project files or PR builds.
 
 ## Local project directory
 
@@ -70,7 +78,9 @@ or:
 rhizomaybor.project.json
 ```
 
-Saving writes both forms for compatibility.
+Saving writes both forms for compatibility. Each file is flushed to a temporary sibling before replacement. A save keeps the previous project in .rhizomaybor/previous.json. Keep this private file out of published folders. It is one revision, not a backup history. A failed write may refresh that copy with the last good data.
+
+Open the folder before updating existing files. A different project, a new session, an import or a restored snapshot has no standing authority to overwrite a folder. If either file was changed externally, use **Save to another folder**. After a crash between replacements, copy the entire directory first. Import each JSON file separately and compare it with previous.json. Save your choice into an empty directory. Never publish a partially written dist directory.
 
 Generated website files are written under `dist/` beneath the selected directory.
 
@@ -100,4 +110,4 @@ The main editor preview is rendered inside the application. **Build**:
 
 ## Recovery
 
-Unsaved edits are kept as verified recovery copies in IndexedDB inside the WebView profile, one copy per project, and migrate automatically from the older local-storage format. The project directory save is the durable copy. Users should keep project directories in a versioned backup system if they need full history beyond editor undo/redo.
+Opening a folder checks both copies. A conflict stops loading. Restoring a browser snapshot only changes the editor until an explicit save succeeds. An interruption before autosave commits can lose the most recent keystrokes. Unsaved edits are kept as verified recovery copies in IndexedDB inside the WebView profile, one copy per project, and migrate automatically from the older local-storage format. The project directory save is the durable copy. Users should keep project directories in a versioned backup system if they need full history beyond editor undo/redo.

@@ -215,6 +215,16 @@ export function ContentEditor({
   }, []);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
+      if (event.key === 'Tab' && !event.defaultPrevented && dialog.current) {
+        const stops = [...dialog.current.querySelectorAll<HTMLElement>(
+          'button:enabled, input:enabled, textarea:enabled, select:enabled, a[href], [contenteditable=true], [tabindex]',
+        )].filter(node => node.tabIndex >= 0 && node.getClientRects().length);
+        const first = stops[0], last = stops.at(-1);
+        if (first && last && document.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
       if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
         event.preventDefault();
         event.stopImmediatePropagation();
