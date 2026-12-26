@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import type { Page, SiteProject } from '@/lib/project/schema';
 import { parents, walk, accepts } from '@/lib/project/tree';
 import { fragmentFile, readFragment } from '@/lib/project/fragments';
@@ -57,11 +57,14 @@ export default function Library({
     fail('Cannot apply this change. Check references, nesting and capacity.');
     return false;
   }
+  const currentRun = useRef(run);
+  useLayoutEffect(() => { currentRun.current = run; });
   async function load(file: File) {
     try {
       if (file.size > 4 * 1024 * 1024) throw Error('Fragment exceeds 4 MiB.');
       const value = readFragment(await file.text());
-      if (run({ op: 'storeFragment', name: value.name, category: value.category, roots: [value.root] }))
+      if (!dialog.current?.open) return;
+      if (currentRun.current({ op: 'storeFragment', name: value.name, category: value.category, roots: [value.root] }))
         search(value.name);
     } catch {
       fail(

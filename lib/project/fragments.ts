@@ -39,6 +39,12 @@ export function portable(input: unknown): Fragment {
     if (node.props.assetId?.value || node.props.documentId?.value) {
       throw Error('This fragment depends on a project asset or document. Transfer the project instead.');
     }
+    // A published page resolves these paths against its own asset table.
+    // Do not let a portable text fragment implicitly pick a namesake there.
+    const values = JSON.stringify(node.props);
+    if (/(?:^|[("'=\\\s/])(?:garden-assets|assets)(?:\/|%2f)/i.test(values)) {
+      throw Error('This fragment uses a project media path. Transfer the project instead.');
+    }
     const src = node.props.src?.value;
     if (typeof src === 'string' && src && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(src)) {
       let decoded = src;
@@ -48,14 +54,18 @@ export function portable(input: unknown): Fragment {
   }
   return fragment;
 }
+function checkedBytes(text: string) {
+  if (new TextEncoder().encode(text).length > 4 * 1024 * 1024) throw Error('Fragment exceeds the 4 MiB limit.');
+  return text;
+}
+
 export function fragmentFile({ root, name, category }: Definition) {
-  return JSON.stringify(
+  return checkedBytes(JSON.stringify(
     portable({ format: 'rhizomaybor.fragment', version: 1, root, name, category }),
     null,
     2,
-  );
+  ));
 }
 export function readFragment(text: string) {
-  if (text.length > 4 * 1024 * 1024) throw Error('Fragment exceeds the 4 MiB limit.');
-  return portable(JSON.parse(text));
+  return portable(JSON.parse(checkedBytes(text)));
 }

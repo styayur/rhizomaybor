@@ -1,0 +1,592 @@
+[
+  {
+    "type": "container",
+    "label": "Container",
+    "description": "Group blocks in flow, a flexible row or a responsive grid.",
+    "category": "structure",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "group",
+    "renderer": "container",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "group"
+  },
+  {
+    "type": "note",
+    "label": "Margin note",
+    "description": "A short complementary note with a visible label.",
+    "category": "content",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [
+      {
+        "key": "title",
+        "label": "Label",
+        "type": "text",
+        "placeholder": ""
+      },
+      {
+        "key": "body",
+        "label": "Note",
+        "type": "rich-text"
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "note",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "aside"
+  },
+  {
+    "type": "hero",
+    "label": "Hero",
+    "description": "Title, introduction and optional call to action.",
+    "category": "structure",
+    "allowedLayouts": [
+      "split",
+      "stack"
+    ],
+    "properties": [
+      {
+        "key": "eyebrow",
+        "label": "Eyebrow",
+        "type": "text",
+        "placeholder": "Digital garden"
+      },
+      {
+        "key": "title",
+        "label": "Title",
+        "type": "text",
+        "placeholder": "A place for ideas that grow"
+      },
+      {
+        "key": "description",
+        "label": "Description",
+        "type": "rich-text"
+      },
+      {
+        "key": "ctaLabel",
+        "label": "Button label",
+        "type": "link"
+      },
+      {
+        "key": "ctaHref",
+        "label": "Button link",
+        "type": "link"
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "hero",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "h1"
+  },
+  {
+    "type": "heading",
+    "label": "Heading",
+    "description": "A section heading with a constrained level.",
+    "category": "content",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [
+      {
+        "key": "title",
+        "label": "Heading",
+        "type": "text",
+        "placeholder": ""
+      },
+      {
+        "key": "level",
+        "label": "Level",
+        "type": "select",
+        "options": [
+          {
+            "label": "H2",
+            "value": "2"
+          },
+          {
+            "label": "H3",
+            "value": "3"
+          },
+          {
+            "label": "H4",
+            "value": "4"
+          }
+        ]
+      },
+      {
+        "key": "description",
+        "label": "Description",
+        "type": "rich-text"
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "heading",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "h2–h4"
+  },
+  {
+    "type": "richText",
+    "label": "Rich text",
+    "description": "Markdown or HTML content with visual, source and preview modes.",
+    "category": "content",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [
+      {
+        "key": "format",
+        "label": "Content format",
+        "type": "select",
+        "options": [
+          {
+            "label": "HTML",
+            "value": "html"
+          },
+          {
+            "label": "Markdown",
+            "value": "markdown"
+          }
+        ]
+      },
+      {
+        "key": "body",
+        "label": "Content",
+        "type": "rich-text"
+      },
+      {
+        "key": "documentId",
+        "label": "Linked document",
+        "type": "text",
+        "help": "Optional ContentDocument ID. When linked, this component follows the document record."
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "richText",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "prose"
+  },
+  {
+    "type": "image",
+    "label": "Image",
+    "description": "A local project image with alt text and an optional caption.",
+    "category": "media",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [
+      {
+        "key": "assetId",
+        "label": "Asset",
+        "type": "image"
+      },
+      {
+        "key": "src",
+        "label": "Image path",
+        "type": "link"
+      },
+      {
+        "key": "alt",
+        "label": "Alt text",
+        "type": "text",
+        "placeholder": ""
+      },
+      {
+        "key": "caption",
+        "label": "Caption",
+        "type": "text",
+        "placeholder": ""
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "image",
+    "responsive": true,
+    "resources": [
+      "project-asset"
+    ],
+    "output": "static-html",
+    "semantics": "figure with alt"
+  },
+  {
+    "type": "button",
+    "label": "Button",
+    "description": "A single link styled as a button.",
+    "category": "structure",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [
+      {
+        "key": "label",
+        "label": "Label",
+        "type": "text",
+        "placeholder": ""
+      },
+      {
+        "key": "href",
+        "label": "Link",
+        "type": "link"
+      },
+      {
+        "key": "variant",
+        "label": "Variant",
+        "type": "select",
+        "options": [
+          {
+            "label": "Primary",
+            "value": "primary"
+          },
+          {
+            "label": "Secondary",
+            "value": "secondary"
+          }
+        ]
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "button",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "link"
+  },
+  {
+    "type": "cardGrid",
+    "label": "Cards",
+    "description": "A constrained grid of editable cards.",
+    "category": "structure",
+    "allowedLayouts": [
+      "grid-2",
+      "grid-3",
+      "grid-4"
+    ],
+    "properties": [
+      {
+        "key": "items",
+        "label": "Cards",
+        "type": "card-list"
+      },
+      {
+        "key": "columns",
+        "label": "Columns",
+        "type": "select",
+        "options": [
+          {
+            "label": "2 columns",
+            "value": "2"
+          },
+          {
+            "label": "3 columns",
+            "value": "3"
+          },
+          {
+            "label": "4 columns",
+            "value": "4"
+          }
+        ]
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "cardGrid",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "articles"
+  },
+  {
+    "type": "quote",
+    "label": "Quote",
+    "description": "A quotation with an optional attribution.",
+    "category": "content",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split"
+    ],
+    "properties": [
+      {
+        "key": "text",
+        "label": "Quote",
+        "type": "rich-text"
+      },
+      {
+        "key": "attribution",
+        "label": "Attribution",
+        "type": "text",
+        "placeholder": ""
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "quote",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "blockquote"
+  },
+  {
+    "type": "callout",
+    "label": "Callout",
+    "description": "A constrained note, warning or guide block.",
+    "category": "content",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [
+      {
+        "key": "title",
+        "label": "Title",
+        "type": "text",
+        "placeholder": ""
+      },
+      {
+        "key": "body",
+        "label": "Body",
+        "type": "rich-text"
+      },
+      {
+        "key": "tone",
+        "label": "Tone",
+        "type": "select",
+        "options": [
+          {
+            "label": "Guide",
+            "value": "guide"
+          },
+          {
+            "label": "Note",
+            "value": "note"
+          },
+          {
+            "label": "Warning",
+            "value": "warning"
+          }
+        ]
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "callout",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "aside"
+  },
+  {
+    "type": "divider",
+    "label": "Divider",
+    "description": "A visual separator between supported blocks.",
+    "category": "structure",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split",
+      "grid-2",
+      "grid-3",
+      "grid-4",
+      "list"
+    ],
+    "properties": [],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "divider",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "separator"
+  },
+  {
+    "type": "collection",
+    "label": "Document collection",
+    "description": "A published collection of writing, projects or library notes.",
+    "category": "collection",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "grid-2",
+      "grid-3",
+      "list"
+    ],
+    "properties": [
+      {
+        "key": "kind",
+        "label": "Document kind",
+        "type": "select",
+        "options": [
+          {
+            "label": "Writing",
+            "value": "post"
+          },
+          {
+            "label": "Projects",
+            "value": "project"
+          },
+          {
+            "label": "Library",
+            "value": "library"
+          }
+        ]
+      },
+      {
+        "key": "title",
+        "label": "Heading",
+        "type": "text",
+        "placeholder": ""
+      },
+      {
+        "key": "limit",
+        "label": "Maximum items",
+        "type": "number",
+        "min": 1,
+        "max": 24,
+        "step": 1
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "collection",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "section"
+  },
+  {
+    "type": "html",
+    "label": "Preserved HTML",
+    "description": "An advanced safe HTML block. Unknown structures remain available in source mode.",
+    "category": "content",
+    "allowedLayouts": [
+      "stack",
+      "narrow",
+      "split"
+    ],
+    "properties": [
+      {
+        "key": "body",
+        "label": "HTML",
+        "type": "rich-text"
+      }
+    ],
+    "version": "1.0.0",
+    "containers": [
+      "section",
+      "container"
+    ],
+    "editing": "fields",
+    "renderer": "html",
+    "responsive": true,
+    "resources": [],
+    "output": "static-html",
+    "semantics": "fragment"
+  }
+]

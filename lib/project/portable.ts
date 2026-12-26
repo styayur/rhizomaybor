@@ -48,10 +48,13 @@ export function exportProse(
     warnings.add('Copy local media alongside the exported file and check relative links.');
     return src;
   }
-  const body = sanitize(
-    renderSections(project, page, { publicOnly: true, sanitize: (html) => sanitize(html, image) }),
-    image,
-  );
+  // Clean untrusted fields at the renderer boundary. Cleaning the generated
+  // wrappers a second time strips their trusted responsive style bindings.
+  const body = renderSections(project, page, {
+    publicOnly: true,
+    sanitize: (html) => sanitize(html, image),
+    resolveImage: image,
+  });
   if (format === 'html') {
     const html = renderHtmlShell(project, page, '<main>' + body + '</main>').replace(
       /<script src="[^"]*" defer><\/script>/,
@@ -63,6 +66,8 @@ export function exportProse(
     'Markdown flattens grids, typography, formulas and tables. Check media support in your reader.',
   );
   const converter = new Turndown({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
+  const escapeText = converter.escape.bind(converter);
+  converter.escape = (text) => escapeText(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
   converter.addRule('cell', { filter: ['th', 'td'], replacement: (content) => content + ' | ' });
   converter.addRule('row', { filter: 'tr', replacement: (content) => '\n| ' + content.trim() + '\n' });
   converter.addRule('picture', {

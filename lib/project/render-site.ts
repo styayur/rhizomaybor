@@ -16,6 +16,7 @@ export type RenderOptions = {
   sanitize: HtmlSanitizer;
   publicOnly?: boolean;
   editable?: boolean;
+  resolveImage?: (src: string) => string;
   math?:FormulaRenderer;
 };
 
@@ -137,7 +138,10 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
         const id = componentPropertyString(component, 'assetId');
         const asset = project.assets.find(a=>a.id===id);
         if (options.publicOnly && asset && asset.status !== 'published') return '';
-        const src = assetHref(project, page, asset, componentPropertyString(component, 'src'));
+        const rawSrc = componentPropertyString(component, 'src');
+        const src = options.resolveImage
+          ? options.resolveImage(asset ? 'assets/' + asset.path : rawSrc)
+          : assetHref(project, page, asset, rawSrc);
         const alt = componentPropertyString(component, 'alt');
         const caption = componentPropertyString(component, 'caption');
         if (!src) return '<div class="empty-image">No image selected</div>';

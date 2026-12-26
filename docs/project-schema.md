@@ -1,6 +1,6 @@
 # Project Schema
 
-Rhizomaybor v0.8.0 uses `schemaVersion: "0.5.0"`.
+Rhizomaybor v0.9.0 retains `schemaVersion: "0.5.0"`.
 
 The canonical file is `rhizomaybor.project.json`. The desktop shell also stores a copy at `.rhizomaybor/project.json`.
 
@@ -21,6 +21,7 @@ type SiteProject = {
   theme: Theme;
   navigation: Navigation;
   pages: Page[];
+  sharedComponents?: { id: string; version: 1; name: string; category?: string; root: Component }[];
   contentDocuments: ContentDocument[];
   assets: Asset[];
   contentRefs: ContentDocumentRef[];

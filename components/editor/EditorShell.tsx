@@ -61,7 +61,7 @@ export function EditorShell() {
   const [state, dispatch] = useReducer(editorReducer, DEMO_PROJECT, createEditorState);
   const [pageId, setPageId] = useState(DEMO_PROJECT.pages[0].id);
   const [at,setAt]=useState<Breakpoint>('base');
-  const [clipboard,setClipboard] = useState<{session:number; roots:import('@/lib/project/schema').Component[]}>();
+  const [clipboard,setClipboard] = useState<{session:number; owner:string; roots:import('@/lib/project/schema').Component[]}>();
   const [batch,setBatch]=useState<string[]>([]);
   const [selection, focusSelection] = useState<EditorSelection>({ kind: 'page', pageId });
   const setSelection=(target:EditorSelection)=>{
@@ -209,12 +209,13 @@ export function EditorShell() {
         const {importProse}=await import('@/lib/project/portable');
         const source=await file.text();
         if(session!==sessionId.current)return;
-        const page=state.project.pages.find(p=>p.id===pageId)!;
-        const target=parents(page).find(p=>p.items.length<p.limit);
+        const active = activeEdit.current;
+        if (active.page.id !== pageId) throw Error('The active page changed. Import again on the intended page.');
+        const target=parents(active.page).find(p=>p.items.length<p.limit);
         if(!target)throw Error('Add a section before importing prose.');
         if(!window.confirm('Insert as one rich-text block at the end of '+target.label+'? Layout and linked instances cannot be restored.'))return;
         const block=importProse(source,/\.html?$/i.test(file.name)?'html':'markdown');
-        apply({op:'paste',roots:[block],parent:target.id,index:target.items.length});
+        active.apply({op:'paste',roots:[block],parent:target.id,index:target.items.length});
         return;
       }
       let text: string;
@@ -272,6 +273,7 @@ export function EditorShell() {
   const importAssets = async (files: FileList | File[], target?: Extract<EditorSelection, { kind: 'component' }>) => {
     try {
       const owner=state.project.id;
+      const opening=sessionId.current;
       const newAssets = await Promise.all(Array.from(files).map(async (file) => {
         const dataBase64=await new Promise<string>((resolve,reject)=>{
           const reader=new FileReader();
@@ -290,6 +292,7 @@ export function EditorShell() {
           dataBase64,
         };
       }));
+      if (opening !== sessionId.current) return;
       dispatch({ type: 'update-project', label: 'imported assets', updater: current => {
         if(current.id!==owner) return current;
         const next = { ...current, assets: [...current.assets, ...newAssets] };
@@ -416,6 +419,17 @@ const project = state.project;
     else if(command.op==='remove'||command.op==='deleteMany'||command.op==='ungroup') setSelection({kind:'page',pageId:page.id});
     return true;
   }
+  // File IO may finish after a newer edit. Only the currently committed tree
+  // can supply an insertion point and an undo snapshot.
+  const activeEdit = useRef({ project, page, apply });
+  useLayoutEffect(() => {
+    if (activeEdit.current.project.id !== project.id && ['undo','redo'].includes(state.lastAction)) {
+      sessionId.current++;
+      disk.current = null;
+      setDesktopRoot(null);
+    }
+    activeEdit.current = { project, page, apply };
+  });
   function toggle(target:Extract<EditorSelection,{kind:'component'}>) {
     const list=selection.kind==='component'?selected:[];
     const ids=list.includes(target.componentId)?list.filter(id=>id!==target.componentId):[...list,target.componentId];
@@ -572,10 +586,10 @@ const project = state.project;
         add('stash','Copy blocks',()=>{
           const roots = ids.map(id => locate(page,id)!);
           if (roots.some(p=>p.id!==roots[0].id)) return notify('Select siblings to copy together.','error');
-          setClipboard({session:sessionId.current, roots:roots.sort((a,b)=>a.index-b.index).map(p=>p.node) });
+          setClipboard({session:sessionId.current, owner:project.id, roots:roots.sort((a,b)=>a.index-b.index).map(p=>p.node) });
           notify('Copied '+ids.length+' block(s). Select a destination and paste.');
         });
-        if (clipboard && clipboard.session===sessionId.current && src) {
+        if (clipboard && clipboard.owner===project.id && clipboard.session===sessionId.current && src) {
           add('paste','Paste after',()=>apply({op:'paste',roots:clipboard.roots,parent:src.id,index:src.index+1}));
         }
       }
@@ -623,7 +637,7 @@ const project = state.project;
     if (menu) return;
     if (mod && !event.shiftKey && selection.kind==='component' && (key==='c'||key==='v')) {
       const name = key==='c'?'stash':'paste';
-      if (commands[name] && !window.getSelection()?.toString()) {event.preventDefault();run(name);}
+      if (actions(selection)[name] && !window.getSelection()?.toString()) {event.preventDefault();run(name);}
       return;
     }
     if (mod && key==='g' && selection.kind==='component') {event.preventDefault();run(event.shiftKey?'ungroup':'group');return;}

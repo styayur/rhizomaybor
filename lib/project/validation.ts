@@ -199,8 +199,11 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
     seenObjectIds(asset.id, `${path}.id`);
     if (assetIds.has(asset.id)) errors.push(issue(`${path}.id`, 'Duplicate asset ID.'));
     assetIds.add(asset.id);
-    if (assetPaths.has(asset.path.normalize('NFC').toLowerCase()) || /^(site\.js|site\.css)$/i.test(asset.path)) errors.push(issue(`${path}.path`, `Duplicate asset path ${asset.path}.`));
-    assetPaths.add(asset.path.normalize('NFC').toLowerCase());
+    const key = asset.path.normalize('NFC').toLowerCase().split('/').filter(part => part !== '.').join('/');
+    if (assetPaths.has(key) || /^(site\.js|site\.css)$/i.test(key)) {
+      errors.push(issue(`${path}.path`, `Duplicate archive path for asset ${asset.path}.`));
+    }
+    assetPaths.add(key);
     if (asset.path.split('/').some(part => !part || part.endsWith('.') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(part)) || asset.path.includes('..') || asset.path.startsWith('/') || asset.path.includes('\\')) {
       errors.push(issue(`${path}.path`, 'Asset path must be relative, portable and must not contain traversal segments.'));
     }

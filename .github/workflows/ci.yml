@@ -35,6 +35,8 @@ jobs:
         run: npm test
       - name: Validate example content
         run: npm run content:validate -- --source examples/content
+      - name: Validate versioned input contracts
+        run: node_modules/.bin/tsx scripts/component-contracts.ts --check
       - name: Validate shared project
         run: npm run project:validate
       - name: Build public example
