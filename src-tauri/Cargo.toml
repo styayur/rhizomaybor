@@ -1,6 +1,6 @@
 [package]
 name = "rhizomaybor-desktop"
-version = "0.7.0"
+version = "0.8.0"
 description = "Rhizomaybor desktop visual website editor"
 authors = ["Rhizomaybor contributors"]
 edition = "2021"
