@@ -119,3 +119,21 @@ it('keeps generated style bindings, cleans untrusted markup and preserves litera
   const text = exportProse(p, page, 'markdown', sanitizeServerHtml).text;
   expect(marked.parse(text)).toContain('Write &lt;article&gt; &amp; &amp;amp;.');
 });
+
+it('does not reinterpret relative files or prose as receiving-project assets', () => {
+  const p = fromTemplate(0);
+  const page = p.pages[0];
+  const section = createSection();
+  section.status = 'published';
+  const root = importProse('A note on assets/ and the files here.\n\n![leaf](leaf.svg)', 'markdown');
+  const entry = { id: 'shared-leaf', name: 'Leaf', root, version: 1 as const };
+  expect(readFragment(fragmentFile(entry)).root).toEqual(root);
+  section.components = [root];
+  page.sections = [section];
+  p.assets = [{ id: 'asset-leaf', name: 'leaf.svg', path: 'leaf.svg', mediaType: 'image/svg+xml', status: 'published', size: 6, dataBase64: 'PHN2Zy8+' }];
+  const html = exportProse(p,page,'html',sanitizeServerHtml).text;
+  expect(html).toContain('src="leaf.svg"');
+  expect(html).not.toContain('PHN2Zy8+');
+  root.props.body.value = '<img src="/assets/leaf.svg">';
+  expect(() => fragmentFile(entry)).toThrow(/media path/);
+});

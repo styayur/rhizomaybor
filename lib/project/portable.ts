@@ -38,7 +38,8 @@ export function exportProse(
     } catch {
       return '';
     }
-    const asset = images.get(key.replace(/^\/?(?:garden-assets|assets)\//, ''));
+    const path = /^\/?(?:garden-assets|assets)\/(.+)$/.exec(key);
+    const asset = path && images.get(path[1]);
     if (asset && /^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(asset.mediaType))
       return 'data:' + asset.mediaType + ';base64,' + asset.dataBase64;
     if (/^(?:[a-z][\w+.-]*:|\/\/)|\\|(^|\/)\.\.(\/|$)/i.test(key)) {

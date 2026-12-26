@@ -44,14 +44,18 @@ export function portable(input: unknown): Fragment {
     }
     // A published page resolves these paths against its own asset table.
     // Do not let a portable text fragment implicitly pick a namesake there.
-    const values = JSON.stringify(node.props);
-    if (/(?:^|[("'=\\\s/])(?:garden-assets|assets)(?:\/|%2f)/i.test(values)) {
-      throw Error('This fragment uses a project media path. Transfer the project instead.');
-    }
     const src = node.props.src?.value;
+    for (const prop of Object.values(node.props)) {
+      const value = typeof prop.value === 'string' ? prop.value : JSON.stringify(prop.value) ?? '';
+      // Only media destinations are significant. A discussion of an assets/
+      // directory in ordinary prose must remain transferable.
+      const references = /(?:!\[[^\]\n]*\]\(\s*<?|<img\b[^>]*?\bsrc\s*=\s*["']?)\/?(?:garden-assets|assets)(?:\/|%2f)/i;
+      if (references.test(value)) throw Error('This fragment uses a project media path. Transfer the project instead.');
+    }
     if (typeof src === 'string' && src && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(src)) {
       let decoded = src;
       for (let i = 0; i < 3; i++) decoded = decodeURIComponent(decoded);
+      if (/^(?:garden-assets|assets)\//i.test(decoded)) throw Error('This fragment uses a project media path.');
       if (/^[\\/]|[\\:]|(^|\/)\.\.(\/|$)|%[0-9a-f]{2}/i.test(decoded)) throw Error('Unsafe image path.');
     }
   }
