@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chromium } from 'playwright';
 
@@ -30,10 +30,17 @@ async function session(run) {
   await once(reserve, 'listening');
   const port = reserve.address().port;
   await new Promise((resolve) => reserve.close(resolve));
+  const user = path.join(root,'user');
+  const local = path.join(user,'AppData','Local');
+  const roaming = path.join(user,'AppData','Roaming');
+  for(const dir of [profile,local,roaming])fs.mkdirSync(dir,{recursive:true});
   const child = spawn(app, [], {
     windowsHide: true,
     env: {
       ...process.env,
+      USERPROFILE:user,
+      LOCALAPPDATA:local,
+      APPDATA:roaming,
       WEBVIEW2_USER_DATA_FOLDER: profile,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
         '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + port,
@@ -50,6 +57,12 @@ async function session(run) {
         if (n === 149) console.error(error);
         await sleep(200);
       }
+    }
+    if(!browser) {
+      console.error('Host exit',child.exitCode,'profile entries',fs.readdirSync(profile).length);
+      console.error(execFileSync('powershell.exe',['-NoProfile','-Command',
+        'Get-CimInstance Win32_Process -Filter "ParentProcessId='+child.pid+'" | ForEach-Object { $_.Name; [regex]::Matches($_.CommandLine, "--remote-debugging-port=\\d+|--user-data-dir=[^ ]+").Value }'
+      ],{windowsHide:true,encoding:'utf8'}));
     }
     assert.ok(browser, 'WebView2 CDP endpoint unavailable');
     const ctx = browser.contexts()[0];

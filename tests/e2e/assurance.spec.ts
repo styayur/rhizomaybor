@@ -78,3 +78,37 @@ test('cancelling a same-ID import keeps the committed recovery copy', async ({ p
   await page.getByTestId('inspector-expand').click();
   await expect(page.getByLabel('Page title')).toHaveValue('Protected notes');
 });
+
+test('a delayed save cannot rebind the folder after a newer Save As', async ({ page }) => {
+  const folders: string[] = [];
+  let finish!: () => void;
+  const hold = new Promise<void>(resolve => { finish = resolve; });
+  await page.exposeFunction('writeFolder', async (root: string) => {
+    folders.push(root);
+    if (folders.length === 1) await hold;
+    return root;
+  });
+  await page.addInitScript(() => {
+    let picker = 0;
+    Object.assign(window, {__TAURI_INTERNALS__: {
+      async invoke(command: string, {root}: {root:string}) {
+        if(command==='plugin:dialog|open') return ++picker===1?'C:/A':'C:/B';
+        if(command==='save_project') return (window as unknown as {writeFolder:(path:string)=>Promise<string>}).writeFolder(root);
+        throw Error(command);
+      }
+    }});
+  });
+  await page.goto('/editor/');
+  await page.getByTestId('save-project').click();
+  await expect.poll(()=>folders.length).toBe(1);
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('Later edit');
+  await page.getByTestId('project-menu').click();
+  await page.getByRole('menuitem',{name:'Save to another folder'}).click();
+  await expect(page.getByText('Saved project to C:/B')).toBeVisible();
+  finish();
+  await expect(page.getByText(/current folder was kept/)).toBeVisible();
+  await expect(page.getByTestId('save-project')).toHaveText('Saved');
+  await page.getByTestId('save-project').click();
+  await expect.poll(()=>folders).toEqual(['C:/A','C:/B','C:/B']);
+});
