@@ -2,11 +2,11 @@ import Link from 'next/link';
 
 import { RssIcon } from '@/components/Icons';
 import { site } from '@/lib/site';
+import { withBasePath } from '@/lib/base-path';
 
 const EXTRA_LINKS = [
   { label: 'Home', href: '/' },
   { label: 'Terminal', href: '/terminal' },
-  { label: 'RSS', href: '/feed.xml' },
 ];
 
 export function Footer() {
@@ -44,10 +44,13 @@ export function Footer() {
                 href={item.href}
                 className="flex items-center gap-2 text-sm text-muted transition-colors hover:text-ink"
               >
-                {item.label === 'RSS' && <RssIcon className="h-3.5 w-3.5" />}
                 {item.label}
               </Link>
             ))}
+            <a href={withBasePath('/feed.xml')} className="flex items-center gap-2 text-sm text-muted transition-colors hover:text-ink">
+              <RssIcon className="h-3.5 w-3.5" />
+              RSS
+            </a>
           </nav>
         </div>
 
