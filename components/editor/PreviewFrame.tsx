@@ -5,6 +5,10 @@ import type { SiteProject } from '@/lib/project/schema';
 import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
+import { canMove, locate, parents, resolveNode } from '@/lib/project/tree';
+import type { Breakpoint } from '@/lib/project/design';
+import { Handles } from './Handles';
+import type { ApplyEdit } from './DesignTools';
 import { generateId } from '@/lib/project/registry';
 import { isSafeUrl } from '@/lib/project/html-policy';
 import { componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, type ComponentTarget } from './inline';
@@ -23,7 +27,10 @@ type PreviewFrameProps = {
   onDevice: (device: PreviewDevice) => void;
   selection: EditorSelection;
   onSelect: (selection: EditorSelection) => void;
-  onReorderComponent: (sectionId: string, fromIndex: number, toIndex: number) => void;
+  selected:string[];
+  toggle:(target:ComponentTarget)=>void;
+  apply:ApplyEdit;
+  at:Breakpoint;
   onReorderSection: (fromIndex: number, toIndex: number) => void;
   onReorderCard: (sectionId: string, componentId: string, fromIndex: number, toIndex: number) => void;
   onMessage: (message: string, tone?: 'info' | 'error') => void;
@@ -44,11 +51,59 @@ export function PreviewFrame(props: PreviewFrameProps) {
   const editing = useRef<HTMLElement | null>(null);
   const scroll = useRef({ pageId, y: 0 });
   const dragRef = useRef<
-    | { kind: 'component'; sectionId: string; fromIndex: number }
+    | { kind: 'component'; id:string; allowed:Set<string> }
     | { kind: 'section'; fromIndex: number }
     | { kind: 'card'; sectionId: string; componentId: string; fromIndex: number }
     | null
   >(null);
+
+  const marker=useRef<HTMLElement|null>(null);
+  const clear=useCallback(()=>{marker.current?.removeAttribute('data-place');marker.current=null},[]);
+  const cancelMove=useCallback(()=>{clear();dragRef.current=null},[clear]);
+  const beginMove=useCallback((id:string)=>{
+    const {project,pageId}=latest.current;
+    const page=project.pages.find(p=>p.id===pageId)!;
+    const src=locate(page,id);
+    if (!src) return;
+    const allowed=new Set(parents(page).filter(p=>canMove(project,src,p)).map(p=>p.id));
+    dragRef.current={kind:'component',id,allowed};
+    setGap(undefined);
+  },[]);
+  const pointMove=useCallback((el:HTMLElement|null,x:number,y:number,commit=false)=>{
+    const drag=dragRef.current;
+    if (drag?.kind!=='component') return false;
+    const node=el?.closest<HTMLElement>(componentSelector);
+    const section=el?.closest<HTMLElement>(sectionSelector);
+    const bounds=node?.getBoundingClientRect();
+    const inner=node?.dataset.componentType==='container' && bounds && y>bounds.top+bounds.height*.2 && y<bounds.bottom-bounds.height*.2;
+    const parent=inner?node:node?.parentElement?.closest<HTMLElement>(componentSelector)??section;
+    const target=inner?node:node??section;
+    const id=parent?.dataset.editorId;
+    if (!target || !id || !drag.allowed.has(id) || drag.id===node?.dataset.editorId) {
+      clear();return false;
+    }
+    const body=parent===section?section!.querySelector<HTMLElement>(':scope > .section-inner')!:parent!;
+    const style=body.ownerDocument.defaultView!.getComputedStyle(body);
+    const horizontal=style.display==='grid'||(style.display==='flex' && style.flexDirection.startsWith('row'));
+    let after=!!bounds && (horizontal?x>bounds.left+bounds.width/2:y>bounds.top+bounds.height/2);
+    if (style.display==='flex' && style.flexDirection.endsWith('reverse')) after=!after;
+    const place=inner||!node?'inside':after?'after':'before';
+    if (!commit) {
+      if (marker.current!==target) clear();
+      marker.current=target;
+      if (target.dataset.place!==place) target.dataset.place=place;
+    }else{
+      const index=inner||!node?body.children.length:Array.from(body.children).indexOf(node)+Number(after);
+      latest.current.apply({op:'move',id:drag.id,parent:id,index});
+    }
+    return true;
+  },[clear]);
+  function handlePoint(x:number,y:number,commit:boolean){
+    const rect=frameRef.current!.getBoundingClientRect();
+    x-=rect.left;y-=rect.top;
+    pointMove(doc?.elementFromPoint(x,y) as HTMLElement|null,x,y,commit);
+    if(commit)cancelMove();
+  }
 
   // Freeze only the projection. Each input still reaches history and recovery.
   const visible = frozen ?? project;
@@ -74,8 +129,9 @@ export function PreviewFrame(props: PreviewFrameProps) {
 
   const edit = useCallback((target: ComponentTarget, format = false) => {
     const { project, onSelect, onInput } = latest.current;
-    const component = project.pages.find(p => p.id === target.pageId)?.sections.find(s => s.id === target.sectionId)
-      ?.components.find(c => c.id === target.componentId);
+    const page=project.pages.find(p=>p.id===target.pageId);
+    const raw=page && locate(page,target.componentId)?.node;
+    const component=raw && resolveNode(project,raw);
     const field = component && inlineField(project, component, target);
     const el = doc && field && selectedNode(doc, target)?.querySelector<HTMLElement>(field.selector);
     if (!field || !el || !doc || editing.current === el) return;
@@ -96,7 +152,8 @@ export function PreviewFrame(props: PreviewFrameProps) {
     }
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    const draggable = [el.closest<HTMLElement>(componentSelector), el.closest<HTMLElement>(cardSelector)].filter(Boolean);
+    const draggable:HTMLElement[]=[];
+    for(let parent:HTMLElement|null=el;parent;parent=parent.parentElement) if(parent.draggable)draggable.push(parent);
     draggable.forEach(node => node!.draggable = false);
     el.contentEditable = field.rich ? 'true' : 'plaintext-only';
     el.addEventListener('input', save, options);
@@ -140,7 +197,13 @@ export function PreviewFrame(props: PreviewFrameProps) {
     if (!doc) return;
     doc.querySelectorAll('.rhizomaybor-editor-active').forEach(el => el.classList.remove('rhizomaybor-editor-active'));
     selectedNode(doc, selection)?.classList.add('rhizomaybor-editor-active');
-  }, [doc, selection]);
+    if (selection.kind==='component' && props.selected.length>1) {
+      const ids=new Set(props.selected);
+      doc.querySelectorAll<HTMLElement>(componentSelector).forEach(el=>{
+        if(ids.has(el.dataset.editorId!))el.classList.add('rhizomaybor-editor-active');
+      });
+    }
+  }, [doc, selection,props.selected]);
 
   useLayoutEffect(() => {
     if (!doc) return;
@@ -151,7 +214,6 @@ export function PreviewFrame(props: PreviewFrameProps) {
     };
     const onSelect = (target: EditorSelection) => latest.current.onSelect(target);
     const onReorderCard: PreviewFrameProps['onReorderCard'] = (...args) => latest.current.onReorderCard(...args);
-    const onReorderComponent: PreviewFrameProps['onReorderComponent'] = (...args) => latest.current.onReorderComponent(...args);
     const onReorderSection: PreviewFrameProps['onReorderSection'] = (...args) => latest.current.onReorderSection(...args);
     const onMessage: PreviewFrameProps['onMessage'] = (...args) => latest.current.onMessage(...args);
     let timer = 0;
@@ -173,7 +235,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
     };
     const hover = (event: PointerEvent) => {
       cancel();
-      if (editing.current || event.pointerType === 'touch') return;
+      if (editing.current || dragRef.current || event.pointerType === 'touch') return;
       const target = event.target as HTMLElement;
       const component = target.closest<HTMLElement>(componentSelector);
       const rect = component?.getBoundingClientRect();
@@ -186,6 +248,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
       if (target.closest('a')) event.preventDefault();
       if (held || editing.current?.contains(target)) return;
       const hit = hitTest(target, pageId);
+      if(event.shiftKey && hit.kind==='component')return latest.current.toggle(hit);
       onSelect(hit);
       if (event.detail === 2) latest.current.onActivate(hit);
     };
@@ -218,7 +281,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
     doc.addEventListener('keydown', key, options);
     doc.addEventListener('selectionchange', showBar, options);
     const dragstart = (event: DragEvent) => {
-      if (editing.current) return;
+      if (editing.current) { event.preventDefault();return; }
       const target = event.target as HTMLElement;
       const card = target.closest<HTMLElement>(cardSelector);
       if (card) {
@@ -241,11 +304,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
         const section = component.closest<HTMLElement>(sectionSelector);
         const sectionInner = component.parentElement;
         if (component.dataset.editorId && section?.dataset.editorId && sectionInner) {
-          dragRef.current = {
-            kind: 'component',
-            sectionId: section.dataset.editorId,
-            fromIndex: Array.from(sectionInner.children).indexOf(component),
-          };
+          beginMove(component.dataset.editorId);
           event.dataTransfer?.setData('text/plain', 'rhizomaybor-component');
           if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
           return;
@@ -264,6 +323,10 @@ export function PreviewFrame(props: PreviewFrameProps) {
 
     const dragover = (event: DragEvent) => {
       if (!dragRef.current) return;
+      if (dragRef.current.kind==='component'&&!pointMove(event.target as HTMLElement,event.clientX,event.clientY)){
+        if(event.dataTransfer)event.dataTransfer.dropEffect='none';
+        return;
+      }
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
     };
@@ -282,17 +345,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
           onReorderCard(drag.sectionId, drag.componentId, drag.fromIndex, Number(card.dataset.cardIndex));
         }
       } else if (drag.kind === 'component') {
-        const targetComponent = target.closest<HTMLElement>(componentSelector);
-        const targetSection = target.closest<HTMLElement>(sectionSelector);
-        if (targetComponent && targetSection?.dataset.editorId) {
-          if (targetSection.dataset.editorId !== drag.sectionId) {
-            onMessage('Components can only be reordered inside their permitted section.', 'error');
-          } else {
-            const sectionInner = targetComponent.parentElement;
-            const toIndex = sectionInner ? Array.from(sectionInner.children).indexOf(targetComponent) : -1;
-            if (toIndex >= 0) onReorderComponent(drag.sectionId, drag.fromIndex, toIndex);
-          }
-        }
+        if(!pointMove(target,event.clientX,event.clientY,true))onMessage('Choose a compatible section or container.','error');
       } else {
         const targetSection = target.closest<HTMLElement>(sectionSelector);
         if (targetSection?.parentElement) {
@@ -300,20 +353,18 @@ export function PreviewFrame(props: PreviewFrameProps) {
           if (toIndex >= 0) onReorderSection(drag.fromIndex, toIndex);
         }
       }
-      dragRef.current = null;
+      cancelMove();
     };
-
-    const dragend = () => {
-      dragRef.current = null;
-    };
+    const dragend = cancelMove;
+    doc.addEventListener('dragleave',event=>{if(!event.relatedTarget)clear()},options);
 
     doc.addEventListener('click', click, options);
     doc.addEventListener('dragstart', dragstart, options);
     doc.addEventListener('dragover', dragover, options);
     doc.addEventListener('drop', drop, options);
     doc.addEventListener('dragend', dragend, options);
-return () => { cancel(); controller.abort(); };
-  }, [doc, pageId, selectionBar]);
+    return () => { cancelMove();cancel(); controller.abort(); };
+  }, [doc, pageId, selectionBar,beginMove,clear,cancelMove,pointMove]);
 
   function format(command: string, arg?: string) {
     if (!doc || !editing.current) return;
@@ -339,12 +390,16 @@ return () => { cancel(); controller.abort(); };
         sandbox="allow-same-origin" srcDoc={html} onLoad={() => setDoc(frameRef.current!.contentDocument!)}
         className="block h-full w-full border-0" />
     </div>
+    {doc && !frozen && selection.kind==='component' && selection.card==null && <Handles
+      doc={doc} target={selection} apply={props.apply} at={props.at} cancel={cancelMove}
+      begin={()=>beginMove(selection.componentId)}
+      over={(x,y)=>handlePoint(x,y,false)} drop={(x,y)=>handlePoint(x,y,true)}/>}
     {gap && <button className="ed-btn-primary fixed z-20 -translate-x-1/2 -translate-y-1/2 rounded-full"
       aria-label="Insert here" style={{ left: gap.x, top: gap.y }} onClick={() => { props.onInsert(gap.target); setGap(undefined); }}>+</button>}
     {bar && <div role="toolbar" aria-label="Text formatting" className="ed-popover fixed z-30 flex"
       style={{ left: bar.x, top: bar.y }} onMouseDown={e => e.preventDefault()}>
       {[
-        ['bold', 'B', 'Bold'], ['italic', 'I', 'Italic'], ['formatBlock', 'H2', 'Heading', 'h2'],
+        ['bold', 'B', 'Bold'], ['italic', 'I', 'Italic'], ['formatBlock', 'H2', 'Heading', 'h2'], ['formatBlock','H3','Subheading','h3'],
         ['formatBlock', 'P', 'Paragraph', 'p'], ['createLink', 'Link', 'Add link'], ['unlink', '×', 'Remove link'],
       ].map(([cmd, label, title, arg]) => <button key={title} className="ed-btn" title={title} aria-label={title} onClick={() => format(cmd, arg)}>{label}</button>)}
     </div>}

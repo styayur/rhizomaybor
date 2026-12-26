@@ -1,4 +1,5 @@
 import { SECTION_BY_TYPE, generateId, createComponent, createProperty, createSection, COMPONENT_BY_TYPE } from './registry';
+import { copyNode, walk } from './tree';
 import type { Component, Page, Section, SiteProject, Theme } from './schema';
 
 export type ThemePatch = Partial<Omit<Theme, 'colors' | 'typography'>> & {
@@ -63,9 +64,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     if (!previous) return state;
     return {
       ...state,
-      project: structuredClone(previous),
+      // A fresh root invalidates an earlier autosave receipt after undo removed it.
+      project: { ...previous },
       past: state.past.slice(0, -1),
-      future: [structuredClone(state.project), ...state.future].slice(0, HISTORY_LIMIT),
+      future: [state.project, ...state.future].slice(0, HISTORY_LIMIT),
       lastAction: 'undo', group: undefined,
     };
   }
@@ -75,8 +77,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     if (!next) return state;
     return {
       ...state,
-      project: structuredClone(next),
-      past: [...state.past, structuredClone(state.project)].slice(-HISTORY_LIMIT),
+      project: { ...next },
+      past: [...state.past, state.project].slice(-HISTORY_LIMIT),
       future: state.future.slice(1),
       lastAction: 'redo', group: undefined,
     };
@@ -86,7 +88,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     return {
       project: structuredClone(action.project),
       baseline: action.markSaved ? structuredClone(action.project) : state.baseline,
-      past: action.markSaved ? [] : [...state.past, structuredClone(state.project)].slice(-HISTORY_LIMIT),
+      past: action.markSaved ? [] : [...state.past, state.project].slice(-HISTORY_LIMIT),
       future: [],
       lastAction: action.label ?? 'replaced project',
     };
@@ -123,7 +125,7 @@ export function findSection(page: Page, sectionId: string) {
 }
 
 export function findComponent(section: Section, componentId: string) {
-  return section.components.find((component) => component.id === componentId);
+  for (const {node} of walk(section.components)) if (node.id===componentId) return node;
 }
 
 function replacePage(project: SiteProject, page: Page): SiteProject {
@@ -135,10 +137,9 @@ function replaceSection(page: Page, section: Section): Page {
 }
 
 function replaceComponent(section: Section, component: Component): Section {
-  return {
-    ...section,
-    components: section.components.map((candidate) => (candidate.id === component.id ? component : candidate)),
-  };
+  const replace=(items:Component[]):Component[]=>items.map(candidate=>candidate.id===component.id
+    ? component : candidate.blocks ? {...candidate,blocks:replace(candidate.blocks)} : candidate);
+  return {...section,components:replace(section.components)};
 }
 
 export function updateComponentProperty(
@@ -153,9 +154,9 @@ export function updateComponentProperty(
   const section = page && findSection(page, sectionId);
   const component = section && findComponent(section, componentId);
   if (!page || !section || !component) return project;
-  const existing = component.props[key];
+  const existing = component.props[key] ?? project.sharedComponents?.find(d=>d.id===component.sharedId)?.root.props[key];
   const nextProperty = existing
-    ? { ...existing, value }
+    ? { ...existing, id:component.props[key]?.id ?? generateId('prop'), value }
     : {
         ...createProperty(key, { key, label: key, type: inferPropertyType(value) }, value),
       };
@@ -383,16 +384,7 @@ export function hasRoom(section: Section) {
   return section.components.length < (SECTION_BY_TYPE.get(section.type)?.maxComponents ?? 0);
 }
 
-export function cloneComponent(source: Component) {
-  const component = structuredClone(source);
-  component.id = generateId(component.type);
-  for (const prop of Object.values(component.props)) prop.id = generateId('prop');
-  const items = component.props.items?.value;
-  if (component.type === 'cardGrid' && Array.isArray(items)) {
-    for (const card of items) if (card && typeof card === 'object') card.id = generateId('card');
-  }
-  return component;
-}
+export const cloneComponent = copyNode;
 
 export function createPage(project: SiteProject, source?: Page): Page {
   const id = generateId('page');

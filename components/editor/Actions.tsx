@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { COMPONENT_REGISTRY } from '@/lib/project/registry';
-import { hasRoom } from '@/lib/project/editor-state';
-import type { Page } from '@/lib/project/schema';
+import { parents, accepts } from '@/lib/project/tree';
+import type { Page, SiteProject } from '@/lib/project/schema';
 import type { Point } from './PreviewFrame';
 
 export type Action = { label: string; run: () => void; danger?: boolean };
@@ -34,14 +34,16 @@ export function ActionMenu({ items, point, close }: { items: Action[]; point: Po
 }
 
 export type Position = { sectionId: string; index: number };
-export function Inserter({ page, position, close, add }: {
-  page: Page; position: Position; close: () => void; add: (type: string, position: Position) => void;
+export function Inserter({ page, position, close, add, project }: {
+  page: Page; project: SiteProject; position: Position; close: () => void; add: (type: string, position: Position) => void;
 }) {
   const [query, search] = useState('');
   const [category, filter] = useState('');
   const [at, setAt] = useState(position);
-  const section = page.sections.find(s => s.id === at.sectionId);
-  const choices = COMPONENT_REGISTRY.filter(c => section && hasRoom(section) && c.allowedLayouts.includes(section.layout)
+  const targets=parents(page);
+  const section = targets.find(s => s.id === at.sectionId);
+  const library=(project.sharedComponents??[]).map(d=>({type:'shared:'+d.id,label:d.name,description:'Shared '+d.root.type,category:'shared',root:d.root.type}));
+  const choices = [...COMPONENT_REGISTRY.map(c=>({...c,root:c.type})),...library].filter(c => section && section.items.length<section.limit && accepts(section,c.root)
     && (!category || c.category === category) && (c.label + ' ' + c.description).toLowerCase().includes(query.toLowerCase()));
   return <div role="dialog" aria-label="Insert component" className="ed-popover absolute bottom-20 left-1/2 z-40 flex max-h-[calc(100%-6rem)] w-[min(420px,96vw)] -translate-x-1/2 flex-col gap-2 p-3">
     <div className="flex items-center gap-1">
@@ -51,16 +53,16 @@ export function Inserter({ page, position, close, add }: {
     </div>
     <div className="flex gap-1">
       <select className="ed-input min-w-0" aria-label="Insert into section" value={at.sectionId} onChange={e => {
-        const s = page.sections.find(item => item.id === e.target.value)!;
-        setAt({ sectionId: s.id, index: s.components.length });
-      }}>{page.sections.map((s, i) => <option key={s.id} disabled={!hasRoom(s)} value={s.id}>{i+1}. {s.label || s.type}</option>)}</select>
+        const s = targets.find(item => item.id === e.target.value)!;
+        setAt({ sectionId: s.id, index: s.items.length });
+      }}>{targets.map(s => <option key={s.id} disabled={s.items.length>=s.limit} value={s.id}>{s.label}</option>)}</select>
       <select className="ed-input min-w-0" aria-label="Position" value={at.index} onChange={e => setAt({ ...at, index: Number(e.target.value) })}>
-        {section?.components.map((c, i) => <option key={c.id} value={i}>Before {i+1}. {c.label || c.type}</option>)}
-        <option value={section?.components.length}>At end</option>
+        {section?.items.map((c, i) => <option key={c.id} value={i}>Before {i+1}. {c.label || c.type}</option>)}
+        <option value={section?.items.length}>At end</option>
       </select>
     </div>
     <select className="ed-input capitalize" aria-label="Category" value={category} onChange={e => filter(e.target.value)}>
-      <option value="">All categories</option>
+      <option value="">All categories</option>{!!library.length&&<option value="shared">Shared</option>}
       {Array.from(new Set(COMPONENT_REGISTRY.map(c => c.category))).map(c => <option key={c} value={c}>{c}</option>)}
     </select>
     <div className="overflow-auto">{choices.map(c => <button key={c.type} className="ed-popover-item" data-testid={'add-' + c.type} onClick={() => add(c.type, at)}>

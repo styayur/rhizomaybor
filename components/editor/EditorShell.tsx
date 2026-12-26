@@ -1,9 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import demoRaw from '@/examples/project/rhizomaybor.project.json';
 import { siteProjectSchema, type SiteProject } from '@/lib/project/schema';
-import { hasRoom, createPage, cloneComponent, createEditorState, editorReducer, isDirty, projectFingerprint, moveComponent, moveSection, moveCard, updateComponentProperty, updateComponentSettings, updateSection, updatePage, updateTheme, updateContentDocument, removeComponent, removeSection, addComponent, addContentDocument, type ThemePatch } from '@/lib/project/editor-state';
+import { transact, type EditCommand } from '@/lib/project/commands';
+import { locate, parents, resolveNode } from '@/lib/project/tree';
+import type { Breakpoint } from '@/lib/project/design';
+import { MovePanel } from './DesignTools';
+import { TemplatePicker } from './TemplatePicker';
+import { findComponent, createPage, createEditorState, editorReducer, isDirty, projectFingerprint, moveSection, moveCard, updateComponentProperty, updateComponentSettings, updateSection, updatePage, updateTheme, updateContentDocument, removeSection, addContentDocument, type ThemePatch } from '@/lib/project/editor-state';
 import { generateId, COMPONENT_BY_TYPE, createSection } from '@/lib/project/registry';
 import { importProjectJson, serializeProject, downloadText } from '@/lib/project/project-io';
 import { RecoverySession, recoveryCopies, type Snapshot } from '@/lib/project/recovery-db';
@@ -53,9 +58,15 @@ function IconButton({ label, testId, pressed, onClick, disabled, children }: { l
 export function EditorShell() {
   const [state, dispatch] = useReducer(editorReducer, DEMO_PROJECT, createEditorState);
   const [pageId, setPageId] = useState(DEMO_PROJECT.pages[0].id);
-  const [selection, setSelection] = useState<EditorSelection>({ kind: 'page', pageId });
+  const [at,setAt]=useState<Breakpoint>('base');
+  const [batch,setBatch]=useState<string[]>([]);
+  const [selection, focusSelection] = useState<EditorSelection>({ kind: 'page', pageId });
+  const setSelection=(target:EditorSelection)=>{
+    focusSelection(target);
+    setBatch([]);
+  };
   const [device, setDevice] = useState<PreviewDevice>('fit');
-  const [panel, setPanel] = useState<{ kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
+  const [panel, setPanel] = useState<{kind:'templates'} | {kind:'move'; id:string} | { kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
   const [menu, setMenu] = useState<{ kind: 'context' | 'project'; point: Point } | null>(null);
   const [sourceMode, setSourceMode] = useState(false);
   const canvas = useRef<CanvasHandle>(null);
@@ -75,7 +86,7 @@ export function EditorShell() {
   const [autosave, setAutosave] = useState<{ project: SiteProject; time: string } | null>(null);
   const [desktopRoot, setDesktopRoot] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
-  const dirty = isDirty(state);
+  const dirty = useMemo(()=>isDirty(state),[state]);
   const autosavedAt = autosave?.project === state.project ? autosave.time : null;
   const imageDocument = contentTarget?.kind === 'document'
     ? state.project.contentDocuments.find((document) => document.id === contentTarget.documentId)
@@ -201,20 +212,6 @@ export function EditorShell() {
     }
   };
 
-  const addComponentToSection = (sectionId: string, type: string, index?: number) => {
-    const page = state.project.pages.find((item) => item.id === pageId);
-    const section = page?.sections.find((item) => item.id === sectionId);
-    const definition = COMPONENT_BY_TYPE.get(type);
-    if (!section || !hasRoom(section) || !definition?.allowedLayouts.includes(section.layout)) {
-      notify('That component is not allowed in the current layout.', 'error');
-      return;
-    }
-    const result = addComponent(state.project, pageId, sectionId, type, index);
-    if (!result.componentId) return;
-    replaceWithHistory(result.project, `added ${type}`);
-    setSelection({ kind: 'component', pageId, sectionId, componentId: result.componentId });
-  };
-
   const addSectionToPage = (type: string) => {
     const page = state.project.pages.find((item) => item.id === pageId);
     if (!page) return;
@@ -225,10 +222,14 @@ export function EditorShell() {
 
   const importAssets = async (files: FileList | File[], target?: Extract<EditorSelection, { kind: 'component' }>) => {
     try {
+      const owner=state.project.id;
       const newAssets = await Promise.all(Array.from(files).map(async (file) => {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        let binary = '';
-        for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+        const dataBase64=await new Promise<string>((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(String(reader.result).split(',')[1]??'');
+          reader.onerror=()=>reject(reader.error);
+          reader.readAsDataURL(file);
+        });
         const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
         return {
           id: generateId('asset'),
@@ -237,10 +238,11 @@ export function EditorShell() {
           mediaType: file.type || 'application/octet-stream',
           status: 'draft' as const,
           size: file.size,
-          dataBase64: btoa(binary),
+          dataBase64,
         };
       }));
       dispatch({ type: 'update-project', label: 'imported assets', updater: current => {
+        if(current.id!==owner) return current;
         const next = { ...current, assets: [...current.assets, ...newAssets] };
         return target ? updateComponentProperty(next, target.pageId, target.sectionId, target.componentId, 'assetId', newAssets[0].id) : next;
       } });
@@ -270,7 +272,8 @@ export function EditorShell() {
     }
     const page = state.project.pages.find((item) => item.id === pageId);
     const section = page?.sections.find((item) => item.id === target.sectionId);
-    const component = section?.components.find((item) => item.id === target.componentId);
+    const raw=section && findComponent(section,target.componentId);
+    const component=raw && resolveNode(state.project,raw);
     if (!component) return;
     const linkedId = component.props.documentId?.value;
     if (typeof linkedId === 'string' && linkedId) {
@@ -345,10 +348,35 @@ export function EditorShell() {
 
 const project = state.project;
   const page = project.pages.find(p => p.id === pageId) ?? project.pages[0];
+  const selected=selection.kind==='component'
+    ? (batch.includes(selection.componentId)?batch:[selection.componentId])
+    : selection.kind==='section'?[selection.sectionId]:[];
+  function apply(command:EditCommand) {
+    const result=transact(project,page.id,command);
+    if (!result.ok) {notify(result.error,'error');return false;}
+    replaceWithHistory(result.project,command.op);
+    if (command.op==='design'||command.op==='editDefinition'||command.op==='forget') return true;
+    const nextPage=result.project.pages.find(p=>p.id===page.id)!;
+    const id=result.event.ids[0];
+    const place=id && locate(nextPage,id);
+    if (place) setSelection({kind:'component',pageId:page.id,sectionId:place.section.id,componentId:id});
+    else if(command.op==='remove'||command.op==='ungroup') setSelection({kind:'page',pageId:page.id});
+    return true;
+  }
+  function toggle(target:Extract<EditorSelection,{kind:'component'}>) {
+    const list=selection.kind==='component'?selected:[];
+    const ids=list.includes(target.componentId)?list.filter(id=>id!==target.componentId):[...list,target.componentId];
+    const id=ids.at(-1);
+    const place=id && locate(page,id);
+    if (!place) {setSelection({kind:'page',pageId:page.id});return}
+    focusSelection({kind:'component',pageId:page.id,sectionId:place.section.id,componentId:place.node.id});
+    setBatch(ids);
+    setPanel(null);
+  }
   const pageTarget = { kind: 'page', pageId: page.id } as const;
   const close = () => { setPanel(null); setMenu(null); };
   const inspect = (target: EditorSelection, tab: Inspect['tab'] = 'content', field?: string) => {
-    setSelection(target);
+    if(target.kind==='component' && batch.includes(target.componentId)) focusSelection(target);else setSelection(target);
     setPanel({ kind: 'inspect', initial: { tab, field } });
   };
   const select = (target: EditorSelection) => {
@@ -362,21 +390,21 @@ const project = state.project;
     if (page.id !== pageId) { setPageId(page.id); setSelection({ kind: 'page', pageId: page.id }); return; }
     if ('sectionId' in selection) {
       const section = page.sections.find(s => s.id === selection.sectionId);
-      if (!section || (selection.kind === 'component' && !section.components.some(c => c.id === selection.componentId))) {
+      if (!section || (selection.kind === 'component' && !findComponent(section,selection.componentId))) {
         setSelection({ kind: 'page', pageId });
       }
     }
-  }, [page, pageId, selection]);
+    if(batch.length && batch.some(id=>!locate(page,id)))setBatch([]);
+  }, [page, pageId, selection,batch]);
 
   const insert = (target: EditorSelection, before = false) => {
-    const section = ('sectionId' in target && page.sections.find(s => s.id === target.sectionId && hasRoom(s))) || page.sections.find(hasRoom);
-    if (!section) {
-      setPanel({ kind: 'tree' });
-      notify('Add a section to make room for components.');
-      return;
-    }
-    const i = target.kind === 'component' ? section.components.findIndex(c => c.id === target.componentId) : -1;
-    setPanel({ kind: 'insert', position: { sectionId: section.id, index: i < 0 ? section.components.length : i + Number(!before) } });
+    const targets=parents(page);
+    const src=target.kind==='component'?locate(page,target.componentId):undefined;
+    const id=src?.id??('sectionId' in target?target.sectionId:'');
+    const dest=targets.find(p=>p.id===id && p.items.length<p.limit)??targets.find(p=>p.items.length<p.limit);
+    if (!dest) {setPanel({kind:'tree'});notify('Add a section to make room for components.');return;}
+    const index=src?.id===dest.id?src.index+Number(!before):dest.items.length;
+    setPanel({kind:'insert',position:{sectionId:dest.id,index}});
   };
 
   function actions(target: EditorSelection) {
@@ -390,6 +418,7 @@ const project = state.project;
       setPageId(next.id);
       inspect({ kind: 'page', pageId: next.id });
     }
+    add('templates','New from template',()=>setPanel({kind:'templates'}));
     add('newPage', 'New page', () => newPage(false));
     add('copyPage', 'Duplicate page', () => newPage(true));
     if (project.pages.length > 1) add('deletePage', 'Delete page', () => {
@@ -419,14 +448,15 @@ const project = state.project;
     if (section) {
       add('layout', 'Layout & style', () => inspect(target, 'layout'));
       const si = page.sections.indexOf(section);
-      const c = target.kind === 'component' ? section.components.find(c => c.id === target.componentId) : undefined;
-      const i = c ? section.components.indexOf(c) : si;
-      const move = (to: number) => {
-        replaceWithHistory(c ? moveComponent(project, pageId, section.id, i, to) : moveSection(project, pageId, i, to), 'moved block');
-        setSelection(target);
+      const src=target.kind==='component'?locate(page,target.componentId):undefined;
+      const c=src && resolveNode(project,src.node);
+      const i=src?.index??si;
+      const move=(to:number)=>{
+        if (src) apply({op:'move',id:src.node.id,parent:src.id,index:to+Number(to>i)});
+        else {replaceWithHistory(moveSection(project,pageId,i,to),'moved section');setSelection(target)}
       };
-      if (i > 0) add('up', 'Move up', () => move(i - 1));
-      if (i + 1 < (c ? section.components : page.sections).length) add('down', 'Move down', () => move(i + 1));
+      if (i>0) add('up','Move up',()=>move(i-1));
+      if (i+1<(src?.items??page.sections).length) add('down','Move down',()=>move(i+1));
       if (target.kind === 'section') add('delete', 'Delete section', () => {
         replaceWithHistory(removeSection(project, pageId, section.id), 'removed section');
         select(pageTarget);
@@ -459,21 +489,18 @@ const project = state.project;
               updateComponentProperty(updateComponentProperty(p, pageId, section.id, c.id, 'assetId', ''), pageId, section.id, c.id, 'src', '') });
           });
         }
-        if (hasRoom(section)) {
-          add('before', 'Insert before', () => insert(target, true));
-          add('after', 'Insert after', () => insert(target));
-          add('copy', 'Duplicate', () => {
-            const clone = cloneComponent(c);
-            const components = [...section.components];
-            components.splice(i + 1, 0, clone);
-            replaceWithHistory(updateSection(project, pageId, section.id, { components }), 'duplicated component');
-            select({ ...target, componentId: clone.id });
-          });
+        if (src && src.items.length<src.limit) {
+          add('before','Insert before',()=>insert(target,true));
+          add('after','Insert after',()=>insert(target));
+          add('copy','Duplicate',()=>apply({op:'copy',id:c.id}));
         }
-        add('delete', 'Delete component', () => {
-          replaceWithHistory(removeComponent(project, pageId, section.id, c.id), 'removed component');
-          select({ kind: 'section', pageId, sectionId: section.id });
-        }, true);
+        if (src?.node.blocks) {
+          add('inside','Insert inside',()=>setPanel({kind:'insert',position:{sectionId:c.id,index:src.node.blocks!.length}}));
+          add('ungroup','Ungroup',()=>apply({op:'ungroup',id:c.id}));
+        }
+        add('moveTo','Move to…',()=>setPanel({kind:'move',id:c.id}));
+        add('group','Group selection',()=>apply({op:'group',ids:selected.includes(c.id)?selected:[c.id]}));
+        add('delete','Delete component',()=>apply({op:'remove',id:c.id}),true);
       }
     }
     return commands;
@@ -485,15 +512,15 @@ const project = state.project;
   const run = (id: string, target = selection) => (target === selection ? commands : actions(target))[id]?.run();
   const context = (target: EditorSelection, point: Point) => {
     setPanel(null);
-    setSelection(target);
+    if(target.kind==='component' && batch.includes(target.componentId)) focusSelection(target);else setSelection(target);
     setMenu({ point, kind: 'context' });
   };
   const activate = (target: EditorSelection) => {
     const available = actions(target);
     (available.edit ?? available.replace ?? available.content ?? available.properties).run();
   };
-  const menuIds = menu?.kind === 'project' ? ['save', 'import', 'folder', 'build', 'info']
-    : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','before','after','copy','up','down','delete']
+  const menuIds = menu?.kind === 'project' ? ['save', 'import', 'templates', 'folder', 'build', 'info']
+    : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','inside','before','after','copy','moveTo','up','down','group','ungroup','delete']
     : selection.kind === 'navigation' ? ['properties', 'tree', 'preview']
     : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
 
@@ -510,6 +537,8 @@ const project = state.project;
       return;
     }
     if (menu) return;
+    if (mod && key==='g' && selection.kind==='component') {event.preventDefault();run(event.shiftKey?'ungroup':'group');return;}
+    if (event.altKey && key==='m' && selection.kind==='component') {event.preventDefault();run('moveTo');return;}
     const id = mod ? ({ s: 'save', z: event.shiftKey ? 'redo' : 'undo', y: 'redo' }[key])
       : ({ '[': 'tree', ']': 'properties', '/': 'insert', '?': 'info' }[key]);
     if (id && !event.altKey) {
@@ -573,19 +602,29 @@ const project = state.project;
           onImportAssets={files => void importAssets(files)} onAsset={(id, status) => replaceWithHistory({
             ...project, assets: project.assets.map(a => a.id === id ? { ...a, status } : a),
           }, 'changed asset visibility')} onCollapse={close} />}
-        {panel?.kind === 'insert' && <Inserter page={page} position={panel.position} close={close}
-          add={(type, at) => { addComponentToSection(at.sectionId, type, at.index); close(); }} />}
+        {panel?.kind==='templates' && <TemplatePicker close={close} choose={next=>{
+          if(dirty&&!window.confirm('Start a new project? Undo can restore your previous project.'))return;
+          setDesktopRoot(null);
+          replaceWithHistory(next,'created from template');
+          openPage(next.pages[0].id);
+          close();
+        }}/>}
+        {panel?.kind==='move' && <MovePanel project={project} page={page} id={panel.id} apply={apply} close={close}/>}
+        {panel?.kind === 'insert' && <Inserter project={project} page={page} position={panel.position} close={close}
+          add={(type,at)=>{
+            const target={parent:at.sectionId,index:at.index};
+            if (apply(type.startsWith('shared:')?{op:'instance',definition:type.slice(7),...target}:{op:'insert',type,...target}))close();
+          }} />}
         <main className="min-w-0 flex-1">
-          <PreviewFrame handle={canvas} project={project} pageId={page.id} device={device} onDevice={setDevice}
+          <PreviewFrame handle={canvas} project={project} pageId={page.id} device={device} onDevice={setDevice} selected={selected} toggle={toggle} apply={apply} at={at}
             selection={selection} onSelect={select} onContext={context} onKey={keydown} onActivate={activate}
             onInput={(group, updater) => dispatch({ type: 'update-project', group, updater, label: 'edited in place' })}
             onInsert={insert} onInspect={() => run('properties')}
-            onReorderComponent={(id, from, to) => replaceWithHistory(moveComponent(project, page.id, id, from, to), 'reordered components')}
             onReorderSection={(from, to) => replaceWithHistory(moveSection(project, page.id, from, to), 'reordered sections')}
             onReorderCard={(id, component, from, to) => replaceWithHistory(moveCard(project, page.id, id, component, from, to), 'reordered cards')}
             onMessage={notify} />
         </main>
-        {panel?.kind === 'inspect' && <Inspector key={selection.kind + panel.initial.tab} initial={panel.initial}
+        {panel?.kind === 'inspect' && <Inspector apply={apply} ids={selected} at={at} setAt={setAt} key={selection.kind + panel.initial.tab} initial={panel.initial}
           project={project} baseline={state.baseline} selection={selection} onSelect={setSelection} onComponentProperty={changeProperty}
           onImage={file => { if (selection.kind === 'component' && file.type.startsWith('image/')) void importAssets([file], selection); }}
           onComponentSettings={(sectionId, componentId, patch) => dispatch({ type: 'update-project', label: 'updated component settings', updater: (project) => updateComponentSettings(project, pageId, sectionId, componentId, patch) })} onSection={(sectionId, patch) => dispatch({ type: 'update-project', label: 'updated section', updater: (project) => updateSection(project, pageId, sectionId, patch) })} onPage={(id, patch) => dispatch({ type: 'update-project', label: 'updated page', updater: (project) => updatePage(project, id, patch) })} onNavigation={(id, patch) => dispatch({ type: 'update-project', label: 'updated navigation', updater: (project) => ({ ...project, navigation: { ...project.navigation, items: project.navigation.items.map((item) => item.id === id ? { ...item, ...patch } : item) } }) })} onTheme={(patch: ThemePatch) => dispatch({ type: 'update-project', label: 'updated theme', updater: (project) => updateTheme(project, patch) })} onDeleteComponent={() => run('delete')} onDeleteSection={() => run('delete')} onOpenContent={openComponentContent} onCollapse={close} />}

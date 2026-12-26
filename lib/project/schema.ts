@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { designSchema } from './design';
 
 export const PROJECT_VERSION = '0.5.0';
 export const SCHEMA_VERSION = '0.5.0';
@@ -44,17 +45,28 @@ export const componentPropertySchema = z
   .passthrough();
 export type ComponentProperty = z.infer<typeof componentPropertySchema>;
 
-export const componentSchema = z
+const blockSchema = z
   .object({
     id: idSchema,
     type: z.string().min(1).max(80),
     version: z.string().min(1).max(32).default('1.0.0'),
     label: z.string().max(160).optional(),
+    sharedId: idSchema.optional(),
+    design: designSchema.optional(),
     props: z.record(z.string(), componentPropertySchema).default({}),
     settings: z.record(z.string(), z.unknown()).default({}),
   })
   .passthrough();
-export type Component = z.infer<typeof componentSchema>;
+export type Component = z.infer<typeof blockSchema> & { blocks?: Component[] };
+
+// Stop before recursing into untrusted input. One level is also reserved for
+// the shared root that replaces an instance at render time.
+function nestedSchema(depth:number):z.ZodType<Component> {
+  return blockSchema.extend({blocks:depth<8
+    ? z.array(z.lazy(()=>nestedSchema(depth+1))).max(48).optional()
+    : z.array(z.never()).max(0).optional()});
+}
+export const componentSchema=nestedSchema(1);
 
 export const sectionSchema = z
   .object({
@@ -65,6 +77,7 @@ export const sectionSchema = z
     layout: z.string().min(1).max(64),
     variant: z.string().min(1).max(64).optional(),
     components: z.array(componentSchema),
+    design: designSchema.optional(),
     settings: z.record(z.string(), z.unknown()).default({}),
   })
   .passthrough();
@@ -268,6 +281,9 @@ export const siteProjectSchema = z
     theme: themeSchema,
     navigation: navigationSchema,
     pages: z.array(pageSchema).min(1),
+    sharedComponents: z.array(z.object({
+      id:idSchema, name:z.string().trim().min(1).max(100), version:z.literal(1), root:componentSchema,
+    }).passthrough()).optional(),
     contentDocuments: z.array(contentDocumentSchema).default([]),
     assets: z.array(assetSchema).default([]),
     contentRefs: z.array(contentDocumentRefSchema).default([]),

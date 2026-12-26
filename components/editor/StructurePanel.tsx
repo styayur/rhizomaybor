@@ -1,5 +1,6 @@
 'use client';
 
+import { walk } from '@/lib/project/tree';
 import { useRef, useState } from 'react';
 import type { SiteProject } from '@/lib/project/schema';
 import type { EditorSelection } from '@/lib/project/editor-types';
@@ -86,13 +87,13 @@ export function StructurePanel({ project, pageId, selection, onPage, onSelect, r
               {index > 0 && <button className="ed-btn" aria-label="Move section up" onClick={() => run('up', sectionTarget)}>↑</button>}
               {index < page.sections.length - 1 && <button className="ed-btn" aria-label="Move section down" onClick={() => run('down', sectionTarget)}>↓</button>}
             </div>
-            {section.components.map(component => {
+            {Array.from(walk(section.components)).map(({node:component,depth}) => {
               const active = selection.kind === 'component' && selection.componentId === component.id;
               const target = { ...sectionTarget, kind: 'component', componentId: component.id } as const;
               const cards = component.props.items?.value;
-              return <div className="pl-4" key={component.id}>
+              return <div style={{paddingLeft:16+depth*12}} key={component.id}>
                 <button aria-current={active && selection.card == null} className={rowClass(active && selection.card == null)}
-                  onClick={() => onSelect(target)}><span className="truncate">{component.label || component.type}</span></button>
+                  onClick={() => onSelect(target)}><span className="truncate">{component.sharedId?'◇ ':''}{project.sharedComponents?.find(d=>d.id===component.sharedId)?.name || component.label || component.type}</span></button>
                 {component.type === 'cardGrid' && Array.isArray(cards) && cards.map((item, card) =>
                   <button key={card} aria-current={active && selection.card === card} className={rowClass(active && selection.card === card)}
                     onClick={() => onSelect({ ...target, card })}><span className="truncate pl-4">{String(item?.title ?? 'Card')}</span></button>)}

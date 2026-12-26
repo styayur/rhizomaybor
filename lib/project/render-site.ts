@@ -1,5 +1,7 @@
 import { renderContentDocumentBody, renderRichValue, type HtmlSanitizer } from './content';
-import { componentPropertyString, componentPropertyValue } from './registry';
+import { designCss } from './design';
+import { resolveNode } from './tree';
+import { COMPONENT_BY_TYPE, componentPropertyString, componentPropertyValue } from './registry';
 import { isSafeUrl } from './html-policy';
 import { normalizePath } from './validation';
 import type { Asset, Component, ContentDocument, Page, SiteProject } from './schema';
@@ -27,10 +29,6 @@ function escapeHtml(value: string) {
 
 function attr(value: unknown) {
   return escapeHtml(typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value));
-}
-
-function assetMap(project: SiteProject) {
-  return new Map(project.assets.map((asset) => [asset.id, asset]));
 }
 
 function assetHref(project: SiteProject, page: Page, asset: Asset | undefined, src: string) {
@@ -100,9 +98,15 @@ export function documentHref(project: SiteProject, document: ContentDocument) {
 }
 
 function renderComponent(project: SiteProject, page: Page, component: Component, options: RenderOptions): string {
-  const assets = assetMap(project);
+  component=resolveNode(project,component);
   const body = (() => {
-    switch (component.type) {
+    switch (COMPONENT_BY_TYPE.get(component.type)?.renderer) {
+      case 'container': {
+        const childOptions=component.sharedId?{...options,editable:false}:options;
+        return component.blocks?.map(child=>renderComponent(project,page,child,childOptions)).join('') ?? '';
+      }
+      case 'note':
+        return `<aside class="margin-note"><strong>${escapeHtml(componentPropertyString(component,'title'))}</strong><div>${renderRichValue(componentPropertyValue(component,'body'),'html',options.sanitize)}</div></aside>`;
       case 'hero': {
         const eyebrow = componentPropertyString(component, 'eyebrow');
         const title = componentPropertyString(component, 'title', 'Untitled garden');
@@ -130,7 +134,7 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
       }
       case 'image': {
         const id = componentPropertyString(component, 'assetId');
-        const asset = assets.get(id);
+        const asset = project.assets.find(a=>a.id===id);
         if (options.publicOnly && asset && asset.status !== 'published') return '';
         const src = assetHref(project, page, asset, componentPropertyString(component, 'src'));
         const alt = componentPropertyString(component, 'alt');
@@ -138,8 +142,9 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
         if (!src) return '<div class="empty-image">No image selected</div>';
         const { imageWidth, imageCrop, imageLink } = component.settings;
         const width = typeof imageWidth === "number" ? "width:" + Math.max(10, Math.min(100, imageWidth)) + "%;" : "";
+        const focal=typeof component.settings.focalY==="number"?";object-position:50% "+Math.max(0,Math.min(100,component.settings.focalY))+"%":"";
         const crop = imageCrop === "square" ? "aspect-ratio:1;object-fit:cover" : imageCrop === "wide" ? "aspect-ratio:16/9;object-fit:cover" : "";
-        const image = `<img src="${attr(src)}" alt="${attr(alt)}" loading="lazy"${width || crop ? ` style="${width || "width:100%;"}${crop}"` : ""} />`;
+        const image = `<img src="${attr(src)}" alt="${attr(alt)}" loading="lazy"${width || crop ? ` style="${width || "width:100%;"}${crop}${focal}"` : ""} />`;
         const linked = typeof imageLink === "string" && imageLink && isSafeUrl(imageLink) ? `<a href="${attr(imageLink)}">${image}</a>` : image;
         return `<figure>${linked}${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ''}</figure>`;
       }
@@ -168,7 +173,8 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
   const edit = options.editable
     ? editableAttrs('component', component.id, ` data-component-type="${attr(component.type)}"`)
     : '';
-  return `<div class="component component-${attr(component.type)}"${edit}>${body}</div>`;
+  const style=component.design ? ` data-rz="${attr(component.id)}"` : "";
+  return `<div class="component component-${attr(component.type)}"${style}${edit}>${body}</div>`;
 }
 
 export function renderSections(project: SiteProject, page: Page, options: RenderOptions): string {
@@ -178,7 +184,7 @@ export function renderSections(project: SiteProject, page: Page, options: Render
       const edit = options.editable
         ? editableAttrs('section', section.id, ` data-section-index="${page.sections.indexOf(section)}"`)
         : '';
-      return `<section class="section section-${attr(section.type)} layout-${attr(section.layout)} variant-${attr(section.variant ?? 'default')} spacing-${attr(project.theme.spacing)}"${edit}><div class="section-inner">${section.components
+      return `<section class="section section-${attr(section.type)} layout-${attr(section.layout)} variant-${attr(section.variant ?? 'default')} spacing-${attr(project.theme.spacing)}"${edit}><div class="section-inner"${section.design ? ` data-rz="${attr(section.id)}"` : ""}>${section.components
         .map((component) => renderComponent(project, page, component, options))
         .join('')}</div></section>`;
     })
@@ -187,7 +193,7 @@ export function renderSections(project: SiteProject, page: Page, options: Render
 
 export function renderNavigation(project: SiteProject, currentPath: string, publicOnly: boolean, editable = false) {
   const items = project.navigation.items
-    .filter((item) => item.status === 'published' || !publicOnly)
+    .filter(item=>!publicOnly || (item.status==='published' && (!item.pageId || project.pages.some(p=>p.id===item.pageId && p.status==='published'))))
     .sort((a, b) => a.order - b.order);
   return `<nav aria-label="Primary"><a class="brand" href="${attr(project.config.basePath || '/')}">${escapeHtml(project.config.name)}</a><div class="nav-links">${items
     .map((item) => `<a href="${attr(isSafeUrl(item.href) ? item.href : '#')}"${normalizePath(item.href) === normalizePath(currentPath) ? ' aria-current="page"' : ''}${editable ? ` data-editor-kind="navigation" data-editor-id="${attr(item.id)}"` : ''}>${escapeHtml(item.label)}</a>`)
@@ -206,7 +212,7 @@ export function renderSiteCss(project: SiteProject) {
   const radius = theme.radius === 'none' ? '0' : theme.radius === 'round' ? '22px' : '10px';
   const width = theme.contentWidth === 'narrow' ? '720px' : theme.contentWidth === 'wide' ? '1180px' : '980px';
   return `:root{--bg:${theme.colors.background};--surface:${theme.colors.surface};--text:${theme.colors.text};--muted:${theme.colors.muted};--accent:${theme.colors.accent};--border:${theme.colors.border};--radius:${radius};--width:${width};--spacing:${spacing};font-size:calc(16px * ${scale});color-scheme:${theme.mode}}
-*{box-sizing:border-box}html{background:var(--bg);color:var(--text);font-family:${fonts[theme.typography.body]};line-height:1.7}body{margin:0;background:radial-gradient(circle at 80% 0%, color-mix(in srgb,var(--accent) 12%,transparent), transparent 34rem),var(--bg);min-height:100vh}a{color:inherit}img{max-width:100%;height:auto}nav{max-width:var(--width);margin:0 auto;padding:1.4rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:2rem;border-bottom:1px solid var(--border)}.brand{font-family:${fonts[theme.typography.heading]};font-size:1.25rem;text-decoration:none;letter-spacing:.02em}.nav-links{display:flex;flex-wrap:wrap;gap:1.25rem;font-size:.9rem}.nav-links a{color:var(--muted);text-decoration:none}.nav-links a:hover,.nav-links a[aria-current=page]{color:var(--accent)}main{min-height:70vh}.section{padding:var(--spacing) 1.5rem}.section-inner{max-width:var(--width);margin:0 auto}.section-narrow .section-inner{max-width:720px}.section-grid .section-inner,.section-collection .section-inner{max-width:1180px}.section+.section{border-top:1px solid color-mix(in srgb,var(--border) 55%,transparent)}h1,h2,h3,h4{font-family:${fonts[theme.typography.heading]};line-height:1.12;letter-spacing:-.02em;margin:0 0 1rem}h1{font-size:clamp(2.6rem,7vw,5.6rem);max-width:13ch}h2{font-size:clamp(1.8rem,4vw,3.2rem)}h3{font-size:1.25rem}.eyebrow{font-family:${fonts.mono};font-size:.72rem;text-transform:uppercase;letter-spacing:.18em;color:var(--accent);margin:0 0 1rem}.hero-description,.heading-description{max-width:68ch;color:var(--muted);font-size:1.08rem}.component+.component{margin-top:2rem}.button{display:inline-flex;align-items:center;justify-content:center;min-height:2.8rem;padding:.7rem 1.1rem;border:1px solid var(--accent);border-radius:var(--radius);text-decoration:none;font-weight:600}.button-primary{background:var(--accent);color:var(--bg)}.button-secondary{color:var(--accent);background:transparent}.button + .button{margin-left:.75rem}.prose{max-width:70ch}.prose p,.prose ul,.prose ol,.prose table{margin:0 0 1.2rem}.prose a{color:var(--accent)}.prose blockquote{border-left:3px solid var(--accent);padding-left:1.25rem;color:var(--muted)}.prose pre{overflow:auto;padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}.prose code{font-family:${fonts.mono};font-size:.9em}.prose table{width:100%;border-collapse:collapse}.prose th,.prose td{border:1px solid var(--border);padding:.6rem;text-align:left}.prose img{border-radius:var(--radius)}figure{margin:0}figcaption{color:var(--muted);font-size:.85rem;margin-top:.6rem}.card-grid{display:grid;gap:1rem}.columns-2{grid-template-columns:repeat(2,minmax(0,1fr))}.columns-3{grid-template-columns:repeat(3,minmax(0,1fr))}.columns-4{grid-template-columns:repeat(4,minmax(0,1fr))}.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem}.card h3{margin-top:0}.card-body{color:var(--muted)}.text-link{color:var(--accent);font-size:.9rem}.callout{border:1px solid var(--border);border-left:4px solid var(--accent);background:var(--surface);padding:1rem 1.25rem;border-radius:var(--radius)}.callout-warning{border-left-color:#e59a4a}.collection h2{margin-bottom:1.4rem}.collection-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}.collection-item{border-top:1px solid var(--border);padding-top:1rem}.collection-item h3 a{text-decoration:none}.collection-item h3 a:hover{color:var(--accent)}.collection-item>p:not(.eyebrow){color:var(--muted)}.tag-row{display:flex;gap:.4rem;flex-wrap:wrap}.tag-row span{font-family:${fonts.mono};font-size:.7rem;border:1px solid var(--border);border-radius:999px;padding:.15rem .5rem;color:var(--muted)}.article{max-width:760px;margin:0 auto;padding:var(--spacing) 1.5rem}.article-header{max-width:760px;margin:0 auto;padding:var(--spacing) 1.5rem 0}.article-header h1{font-size:clamp(2.4rem,5vw,4.4rem)}.article-meta{color:var(--muted);font-size:.9rem}.article-body{max-width:760px;margin:0 auto;padding:2rem 1.5rem var(--spacing)}footer{max-width:var(--width);margin:0 auto;padding:2rem 1.5rem;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}.empty-state,.empty-image{color:var(--muted);border:1px dashed var(--border);padding:1rem;border-radius:var(--radius)}.unsupported-component{color:#e59a4a;border:1px solid #e59a4a;padding:1rem;border-radius:var(--radius)}
+*{box-sizing:border-box}html{background:var(--bg);color:var(--text);font-family:${fonts[theme.typography.body]};line-height:1.7}body{margin:0;background:radial-gradient(circle at 80% 0%, color-mix(in srgb,var(--accent) 12%,transparent), transparent 34rem),var(--bg);min-height:100vh}a{color:inherit}img{max-width:100%;height:auto}nav{max-width:var(--width);margin:0 auto;padding:1.4rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:2rem;border-bottom:1px solid var(--border)}.brand{font-family:${fonts[theme.typography.heading]};font-size:1.25rem;text-decoration:none;letter-spacing:.02em}.nav-links{display:flex;flex-wrap:wrap;gap:1.25rem;font-size:.9rem}.nav-links a{color:var(--muted);text-decoration:none}.nav-links a:hover,.nav-links a[aria-current=page]{color:var(--accent)}main{min-height:70vh}.section{padding:var(--spacing) 1.5rem}.section-inner{max-width:var(--width);margin:0 auto}.section-narrow .section-inner{max-width:720px}.section-grid .section-inner,.section-collection .section-inner{max-width:1180px}.section+.section{border-top:1px solid color-mix(in srgb,var(--border) 55%,transparent)}h1,h2,h3,h4{font-family:${fonts[theme.typography.heading]};line-height:1.12;letter-spacing:-.02em;margin:0 0 1rem}h1{font-size:clamp(2.6rem,7vw,5.6rem);max-width:13ch}h2{font-size:clamp(1.8rem,4vw,3.2rem)}h3{font-size:1.25rem}.eyebrow{font-family:${fonts.mono};font-size:.72rem;text-transform:uppercase;letter-spacing:.18em;color:var(--accent);margin:0 0 1rem}.hero-description,.heading-description{max-width:68ch;color:var(--muted);font-size:1.08rem}.section-inner:not([data-rz])>.component+.component{margin-top:2rem}.component{min-width:0;overflow-wrap:anywhere}.margin-note{border-inline-start:3px solid var(--accent);padding-inline-start:1rem}.margin-note>strong{color:var(--accent)}.button{display:inline-flex;align-items:center;justify-content:center;min-height:2.8rem;padding:.7rem 1.1rem;border:1px solid var(--accent);border-radius:var(--radius);text-decoration:none;font-weight:600}.button-primary{background:var(--accent);color:var(--bg)}.button-secondary{color:var(--accent);background:transparent}.button + .button{margin-left:.75rem}.prose{max-width:70ch}.prose p,.prose ul,.prose ol,.prose table{margin:0 0 1.2rem}.prose a{color:var(--accent)}.prose blockquote{border-left:3px solid var(--accent);padding-left:1.25rem;color:var(--muted)}.prose pre{overflow:auto;padding:1rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}.prose code{font-family:${fonts.mono};font-size:.9em}.prose table{width:100%;border-collapse:collapse}.prose th,.prose td{border:1px solid var(--border);padding:.6rem;text-align:left}.prose img{border-radius:var(--radius)}figure{margin:0}figcaption{color:var(--muted);font-size:.85rem;margin-top:.6rem}.card-grid{display:grid;gap:1rem}.columns-2{grid-template-columns:repeat(2,minmax(0,1fr))}.columns-3{grid-template-columns:repeat(3,minmax(0,1fr))}.columns-4{grid-template-columns:repeat(4,minmax(0,1fr))}.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem}.card h3{margin-top:0}.card-body{color:var(--muted)}.text-link{color:var(--accent);font-size:.9rem}.callout{border:1px solid var(--border);border-left:4px solid var(--accent);background:var(--surface);padding:1rem 1.25rem;border-radius:var(--radius)}.callout-warning{border-left-color:#e59a4a}.collection h2{margin-bottom:1.4rem}.collection-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}.collection-item{border-top:1px solid var(--border);padding-top:1rem}.collection-item h3 a{text-decoration:none}.collection-item h3 a:hover{color:var(--accent)}.collection-item>p:not(.eyebrow){color:var(--muted)}.tag-row{display:flex;gap:.4rem;flex-wrap:wrap}.tag-row span{font-family:${fonts.mono};font-size:.7rem;border:1px solid var(--border);border-radius:999px;padding:.15rem .5rem;color:var(--muted)}.article{max-width:760px;margin:0 auto;padding:var(--spacing) 1.5rem}.article-header{max-width:760px;margin:0 auto;padding:var(--spacing) 1.5rem 0}.article-header h1{font-size:clamp(2.4rem,5vw,4.4rem)}.article-meta{color:var(--muted);font-size:.9rem}.article-body{max-width:760px;margin:0 auto;padding:2rem 1.5rem var(--spacing)}footer{max-width:var(--width);margin:0 auto;padding:2rem 1.5rem;border-top:1px solid var(--border);color:var(--muted);font-size:.85rem}.empty-state,.empty-image{color:var(--muted);border:1px dashed var(--border);padding:1rem;border-radius:var(--radius)}.unsupported-component{color:#e59a4a;border:1px solid #e59a4a;padding:1rem;border-radius:var(--radius)}
 
 @media(max-width:780px){nav{align-items:flex-start;flex-direction:column;gap:.75rem}.nav-links{gap:.75rem}.columns-3,.columns-4,.collection-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.section{padding:3rem 1.1rem}}
 @media(max-width:520px){.columns-2,.columns-3,.columns-4,.collection-grid{grid-template-columns:1fr}.nav-links{font-size:.82rem}h1{font-size:2.7rem}}`;
@@ -227,11 +233,26 @@ export function renderPage(project: SiteProject, page: Page, options: RenderOpti
   return `${renderNavigation(project, page.slug, Boolean(options.publicOnly), Boolean(options.editable))}<main>${renderSections(project, page, options)}</main>${renderFooter(project)}`;
 }
 
+function renderDesign(project:SiteProject,page:Page,editable:boolean) {
+  const css=new Map<string,string>();
+  function add(node:Component) {
+    const block=resolveNode(project,node);
+    if (block.design) css.set(block.id,designCss(block.id,block.design));
+    block.blocks?.forEach(add);
+  }
+  for (const section of page.sections) {
+    if (!editable && section.status!=='published') continue;
+    if (section.design) css.set(section.id,designCss(section.id,section.design));
+    section.components.forEach(add);
+  }
+  return Array.from(css.values()).join('');
+}
+
 export function renderHtmlShell(project: SiteProject, page: Page, body: string, editable = false) {
   const title = page.seo.title || page.title || project.config.title;
   const description = page.seo.description || page.description || project.config.description;
   const basePath = project.config.basePath.replace(/\/$/, '');
-  return `<!doctype html><html lang="${attr(project.config.locale.split('_')[0] || 'en')}" data-theme="${attr(project.theme.mode)}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: https:; media-src 'self' data: https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" /><title>${escapeHtml(title)}</title><meta name="description" content="${attr(description)}" />${page.seo.noIndex ? '<meta name="robots" content="noindex,nofollow" />' : ''}<style>${renderSiteCss(project)}${editable ? '[data-editor-kind]{cursor:pointer}[data-editor-kind]:hover:not(:has([data-editor-kind]:hover,[contenteditable])){outline:1px dashed color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:3px}.rhizomaybor-editor-active:not(:has([contenteditable])){outline:1px solid var(--accent)!important;outline-offset:4px}[contenteditable]{cursor:text;outline:1px solid var(--accent);outline-offset:3px}[data-editor-kind=section]>.section-inner:empty{min-height:3rem}' : ''}</style><script src="${attr(`${basePath}/assets/site.js`)}" defer></script></head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="${attr(project.config.locale.split('_')[0] || 'en')}" data-theme="${attr(project.theme.mode)}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'" /><title>${escapeHtml(title)}</title><meta name="description" content="${attr(description)}" />${page.seo.noIndex ? '<meta name="robots" content="noindex,nofollow" />' : ''}<style>${renderSiteCss(project)}${renderDesign(project,page,editable)}${editable ? '[data-editor-kind]{cursor:pointer}[data-editor-kind]:hover:not(:has([data-editor-kind]:hover,[contenteditable])){outline:1px dashed color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:3px}.rhizomaybor-editor-active:not(:has([contenteditable])){outline:1px solid var(--accent)!important;outline-offset:4px}[contenteditable]{cursor:text;outline:1px solid var(--accent);outline-offset:3px}[data-editor-kind=section]>.section-inner:empty,.component-container:empty{min-height:3rem}.component-container:empty{outline:1px dashed var(--muted)}[data-place=before]{box-shadow:0 -3px var(--accent)!important}[data-place=after]{box-shadow:0 3px var(--accent)!important}[data-place=inside]{outline:3px dashed var(--accent)!important}.rz-sizing{outline:2px dashed var(--accent)!important}' : ''}</style>${editable?'':`<script src="${attr(basePath+'/assets/site.js')}" defer></script>`}</head><body>${body}</body></html>`;
 }
 
 export function generatedPathForPage(page: Page) {
@@ -316,7 +337,7 @@ export async function buildStandaloneSite(
     path: '404.html',
     content: renderHtmlShell(
       project,
-      { ...publishedPages[0], title: 'Page not found', description: 'The requested page could not be found.' },
+      { ...publishedPages[0], sections:[], seo:{noIndex:true}, title: 'Page not found', description: 'The requested page could not be found.' },
       `<main class="article"><h1>Page not found</h1><p>The requested page could not be found.</p><p><a class="text-link" href="${escapeHtml(project.config.basePath || '/')}">Return home</a></p></main>`,
     ),
     mediaType: 'text/html',

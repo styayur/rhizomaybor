@@ -4,6 +4,7 @@ import {
   type SiteProject,
   type ValidationIssue,
 } from './schema';
+import { MAX_DEPTH, resolveNode, walk } from './tree';
 import { COMPONENT_BY_TYPE, SECTION_BY_TYPE, componentPropertyString } from './registry';
 
 type ValidationOptions = {
@@ -80,6 +81,70 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
     objectIds.add(id);
   };
 
+  function checkNodes(items:SiteProject['pages'][number]['sections'][number]['components'], path:string, layout?:string, shared=false) {
+    for (const {node:raw,depth} of walk(items)) {
+      const componentPath=path+'.'+raw.id;
+      const definition=COMPONENT_BY_TYPE.get(raw.type);
+      seenObjectIds(raw.id,componentPath+'.id');
+      if (!definition) {
+        errors.push(issue(componentPath,'Unknown component type "' +raw.type+'".'));
+        continue;
+      }
+      if (depth===0 && layout && !definition.allowedLayouts.includes(layout)) {
+        errors.push(issue(componentPath,'Component "'+raw.type+'" is not allowed in layout "'+layout+'".'));
+      }
+      if (depth>0 && !definition.containers.includes('container')) errors.push(issue(componentPath,'Illegal parent.'));
+      if (raw.sharedId && (shared || raw.blocks)) {
+        errors.push(issue(componentPath,'Nested or cyclic shared definitions are not allowed.'));
+        continue;
+      }
+      if (!raw.sharedId && (raw.type==='container')!==!!raw.blocks) errors.push(issue(componentPath,'Only containers hold children.'));
+      let component;
+      try { component=resolveNode(project,raw); }
+      catch { errors.push(issue(componentPath,'Missing or invalid shared definition.'));continue; }
+      if (raw.sharedId && Array.from(walk([component])).some(child=>depth+child.depth>=MAX_DEPTH)) {
+        errors.push(issue(componentPath,'Shared instance exceeds the depth limit.'));
+      }
+      if (raw.version!==definition.version && ['note','container'].includes(raw.type)) {
+        errors.push(issue(componentPath,'Unsupported component version.'));
+      }
+      const componentDefinition=definition;
+      for (const property of componentDefinition.properties) {
+        const stored = component.props[property.key];
+        if (!stored) {
+          errors.push(issue(`${componentPath}.props.${property.key}`, `Missing component property "${property.key}".`));
+          continue;
+        }
+        if (stored.type !== property.type) {
+          errors.push(issue(`${componentPath}.props.${property.key}.type`, `Expected property type ${property.type}.`));
+        }
+        if (property.required && (stored.value === '' || stored.value === null || stored.value === undefined)) {
+          errors.push(issue(`${componentPath}.props.${property.key}.value`, 'Required property is empty.'));
+        }
+        if (property.type === 'number' && typeof stored.value === 'number') {
+          if (property.min !== undefined && stored.value < property.min) {
+            errors.push(issue(`${componentPath}.props.${property.key}.value`, `Value must be at least ${property.min}.`));
+          }
+          if (property.max !== undefined && stored.value > property.max) {
+            errors.push(issue(`${componentPath}.props.${property.key}.value`, `Value must be at most ${property.max}.`));
+          }
+        }
+      }
+      const assetId = componentPropertyString(component, 'assetId');
+      if (component.type === 'image' && assetId && !project.assets.some((asset) => asset.id === assetId)) {
+        errors.push(issue(`${componentPath}.props.assetId`, `Asset "${assetId}" does not exist.`));
+      }
+      const documentId = componentPropertyString(component, 'documentId');
+      if (component.type === 'richText' && documentId && !project.contentDocuments.some((document) => document.id === documentId)) {
+        errors.push(issue(`${componentPath}.props.documentId`, `Content document "${documentId}" does not exist.`));
+      }
+    }
+  }
+
+  for (const entry of project.sharedComponents ?? []) {
+    seenObjectIds(entry.id,'sharedComponents');
+    checkNodes([entry.root],'sharedComponents.'+entry.id,undefined,true);
+  }
   project.pages.forEach((page, pageIndex) => {
     const path = `pages[${pageIndex}]`;
     seenObjectIds(page.id, `${path}.id`);
@@ -104,47 +169,7 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
         }
       }
 
-      section.components.forEach((component, componentIndex) => {
-        const componentPath = `${sectionPath}.components[${componentIndex}]`;
-        seenObjectIds(component.id, `${componentPath}.id`);
-        const componentDefinition = COMPONENT_BY_TYPE.get(component.type);
-        if (!componentDefinition) {
-          errors.push(issue(`${componentPath}.type`, `Unknown component type "${component.type}".`));
-          return;
-        }
-        if (!componentDefinition.allowedLayouts.includes(section.layout)) {
-          errors.push(issue(`${componentPath}.type`, `Component "${component.type}" is not allowed in layout "${section.layout}".`));
-        }
-        for (const property of componentDefinition.properties) {
-          const stored = component.props[property.key];
-          if (!stored) {
-            errors.push(issue(`${componentPath}.props.${property.key}`, `Missing component property "${property.key}".`));
-            continue;
-          }
-          if (stored.type !== property.type) {
-            errors.push(issue(`${componentPath}.props.${property.key}.type`, `Expected property type ${property.type}.`));
-          }
-          if (property.required && (stored.value === '' || stored.value === null || stored.value === undefined)) {
-            errors.push(issue(`${componentPath}.props.${property.key}.value`, 'Required property is empty.'));
-          }
-          if (property.type === 'number' && typeof stored.value === 'number') {
-            if (property.min !== undefined && stored.value < property.min) {
-              errors.push(issue(`${componentPath}.props.${property.key}.value`, `Value must be at least ${property.min}.`));
-            }
-            if (property.max !== undefined && stored.value > property.max) {
-              errors.push(issue(`${componentPath}.props.${property.key}.value`, `Value must be at most ${property.max}.`));
-            }
-          }
-        }
-        const assetId = componentPropertyString(component, 'assetId');
-        if (component.type === 'image' && assetId && !project.assets.some((asset) => asset.id === assetId)) {
-          errors.push(issue(`${componentPath}.props.assetId`, `Asset "${assetId}" does not exist.`));
-        }
-        const documentId = componentPropertyString(component, 'documentId');
-        if (component.type === 'richText' && documentId && !project.contentDocuments.some((document) => document.id === documentId)) {
-          errors.push(issue(`${componentPath}.props.documentId`, `Content document "${documentId}" does not exist.`));
-        }
-      });
+      checkNodes(section.components,sectionPath+'.components',section.layout);
     });
   });
 
@@ -169,8 +194,8 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
     seenObjectIds(asset.id, `${path}.id`);
     if (assetIds.has(asset.id)) errors.push(issue(`${path}.id`, 'Duplicate asset ID.'));
     assetIds.add(asset.id);
-    if (assetPaths.has(asset.path)) errors.push(issue(`${path}.path`, `Duplicate asset path ${asset.path}.`));
-    assetPaths.add(asset.path);
+    if (assetPaths.has(asset.path.toLowerCase()) || /^(site\.js|site\.css)$/i.test(asset.path)) errors.push(issue(`${path}.path`, `Duplicate asset path ${asset.path}.`));
+    assetPaths.add(asset.path.toLowerCase());
     if (asset.path.includes('..') || asset.path.startsWith('/') || asset.path.includes('\\')) {
       errors.push(issue(`${path}.path`, 'Asset path must be relative, portable and must not contain traversal segments.'));
     }
@@ -206,7 +231,7 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
   project.navigation.items.forEach((item, index) => inspectInternalLink(item.href, `navigation.items[${index}].href`));
   for (const page of project.pages) {
     for (const section of page.sections) {
-      for (const component of section.components) {
+      for (const {node:component} of walk(section.components)) {
         inspectInternalLink(componentPropertyString(component, 'href'), `component:${component.id}.href`);
         inspectInternalLink(componentPropertyString(component, 'ctaHref'), `component:${component.id}.ctaHref`);
       }

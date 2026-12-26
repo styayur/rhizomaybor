@@ -1,5 +1,6 @@
 import { RECOVERY_KEY, type RecoveryRecord } from './autosave';
-import { siteProjectSchema, type SiteProject } from './schema';
+import type { SiteProject } from './schema';
+import { validateProject } from './validation';
 
 export type Snapshot = RecoveryRecord & { revision: string };
 const conflict = 'Recovery changed in another tab. Save your project separately before reloading.';
@@ -7,7 +8,7 @@ const conflict = 'Recovery changed in another tab. Save your project separately 
 function check(value: Snapshot, id: string) {
   if (value?.version !== 1 || typeof value.revision !== 'string' ||
       !Number.isFinite(Date.parse(value.savedAt)) || typeof value.baselineFingerprint !== 'string' ||
-      value.project?.id !== id || !siteProjectSchema.safeParse(value.project).success) {
+      value.project?.id !== id || !validateProject(value.project).valid) {
     throw Error('Damaged recovery copy. Save your work to a file.');
   }
 }
