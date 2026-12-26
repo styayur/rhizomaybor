@@ -1,4 +1,4 @@
-import { renderContentDocumentBody, renderRichValue, type HtmlSanitizer } from './content';
+import { usesMath, loadMath, type FormulaRenderer, renderContentDocumentBody, renderRichValue, type HtmlSanitizer } from './content';
 import { designCss } from './design';
 import { resolveNode } from './tree';
 import { COMPONENT_BY_TYPE, componentPropertyString, componentPropertyValue } from './registry';
@@ -16,6 +16,7 @@ export type RenderOptions = {
   sanitize: HtmlSanitizer;
   publicOnly?: boolean;
   editable?: boolean;
+  math?:FormulaRenderer;
 };
 
 function escapeHtml(value: string) {
@@ -128,8 +129,8 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
         const format = linked?.format ?? componentPropertyString(component, 'format', 'html');
         const source = linked ? linked.body : componentPropertyValue(component, 'body');
         const rendered = linked
-          ? renderContentDocumentBody(linked, options.sanitize)
-          : renderRichValue(source, format, options.sanitize);
+          ? renderContentDocumentBody(linked, options.sanitize,options.math)
+          : renderRichValue(source, format, options.sanitize,options.math);
         return `<div class="prose">${rendered}</div>`;
       }
       case 'image': {
@@ -219,7 +220,7 @@ export function renderSiteCss(project: SiteProject) {
 }
 
 export function renderDocumentPage(project: SiteProject, document: ContentDocument, options: RenderOptions) {
-  const rendered = renderContentDocumentBody(document, options.sanitize);
+  const rendered = renderContentDocumentBody(document, options.sanitize,options.math);
   return `${renderNavigation(project, documentHref(project, document), Boolean(options.publicOnly), Boolean(options.editable))}
 <header class="article-header"><p class="eyebrow">${escapeHtml(document.kind)}</p><h1>${escapeHtml(document.title)}</h1><p class="article-meta">${escapeHtml(document.description)}${document.date ? ` · ${escapeHtml(document.date)}` : ''}</p></header>
 <main class="article"><div class="article-body prose">${rendered}</div></main>${renderFooter(project)}`;
@@ -279,7 +280,7 @@ export async function buildStandaloneSite(
   sanitize: HtmlSanitizer,
 ): Promise<SiteBuildResult> {
   const files: GeneratedFile[] = [];
-  const options: RenderOptions = { sanitize, publicOnly: true };
+  const options: RenderOptions = { sanitize, publicOnly: true, math:usesMath(project)?await loadMath():undefined };
   const publishedPages = project.pages.filter((page) => page.status === 'published');
   for (const page of publishedPages) {
     files.push({

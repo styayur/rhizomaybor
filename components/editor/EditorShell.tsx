@@ -13,6 +13,7 @@ import { generateId, COMPONENT_BY_TYPE, createSection } from '@/lib/project/regi
 import { importProjectJson, serializeProject, downloadText } from '@/lib/project/project-io';
 import { RecoverySession, recoveryCopies, type Snapshot } from '@/lib/project/recovery-db';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
+import { loadMath,usesMath } from '@/lib/project/content';
 import { documentHref, renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { analyzeHtml } from '@/lib/project/html-policy';
 import { createExportPlan } from '@/lib/project/export';
@@ -330,7 +331,7 @@ export function EditorShell() {
     }
   };
 
-  const openStandalonePreview = () => {
+  const openStandalonePreview = async () => {
     const page = state.project.pages.find((item) => item.id === pageId) ?? state.project.pages[0];
     // The preview renders every publication state so drafts stay readable while editing;
     // website export is publicOnly, so say so rather than implying the two match.
@@ -338,7 +339,7 @@ export function EditorShell() {
       + state.project.pages.flatMap(p => p.sections).filter(s => s.status !== 'published').length
       + state.project.pages.filter((item) => item.status !== 'published').length
       + state.project.contentDocuments.filter((item) => item.status !== 'published').length;
-    const html = renderHtmlShell(state.project, page, renderPage(state.project, page, { sanitize: sanitizeBrowserHtml, publicOnly: false, editable: false }));
+    const html = renderHtmlShell(state.project, page, renderPage(state.project, page, { sanitize: sanitizeBrowserHtml, publicOnly: false, editable: false, math:usesMath(state.project)?await loadMath():undefined }));
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -617,7 +618,7 @@ const project = state.project;
           }} />}
         <main className="min-w-0 flex-1">
           <PreviewFrame handle={canvas} project={project} pageId={page.id} device={device} onDevice={setDevice} selected={selected} toggle={toggle} apply={apply} at={at}
-            selection={selection} onSelect={select} onContext={context} onKey={keydown} onActivate={activate}
+            selection={selection} onSelect={select} onContext={context} onKey={keydown} onActivate={activate} onSource={openComponentContent}
             onInput={(group, updater) => dispatch({ type: 'update-project', group, updater, label: 'edited in place' })}
             onInsert={insert} onInspect={() => run('properties')}
             onReorderSection={(from, to) => replaceWithHistory(moveSection(project, page.id, from, to), 'reordered sections')}

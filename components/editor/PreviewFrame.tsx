@@ -5,8 +5,10 @@ import type { SiteProject } from '@/lib/project/schema';
 import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
+import { usesMath,loadMath,type FormulaRenderer } from '@/lib/project/content';
 import { canMove, locate, parents, resolveNode } from '@/lib/project/tree';
 import type { Breakpoint } from '@/lib/project/design';
+import { acceptsParentListeners,FrameSurface } from './FrameSurface';
 import { Handles } from './Handles';
 import type { ApplyEdit } from './DesignTools';
 import { generateId } from '@/lib/project/registry';
@@ -19,6 +21,7 @@ type PreviewFrameProps = {
   onInput: (group: string, update: (project: SiteProject) => SiteProject) => void;
   onContext: (target: EditorSelection, point: Point) => void;
   onActivate: (target: EditorSelection) => void;
+  onSource:(target:ComponentTarget)=>void;
   onInsert: (target: EditorSelection) => void;
   onKey: (event: KeyboardEvent) => void;
   onInspect: () => void;
@@ -45,6 +48,8 @@ export function PreviewFrame(props: PreviewFrameProps) {
   useLayoutEffect(() => { latest.current = props; });
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<Document>();
+  const surface=useMemo(()=>!!doc && !acceptsParentListeners(doc),[doc]);
+  const [overlay,setOverlay]=useState<{initial:string;style:React.CSSProperties;save:(value:string)=>void}>();
   const [frozen, setFrozen] = useState<SiteProject>();
   const [bar, setBar] = useState<Point>();
   const [gap, setGap] = useState<(Point & { target: EditorSelection })>();
@@ -107,12 +112,17 @@ export function PreviewFrame(props: PreviewFrameProps) {
 
   // Freeze only the projection. Each input still reaches history and recovery.
   const visible = frozen ?? project;
+  const [math,setMath]=useState<FormulaRenderer>();
+  const needMath=useMemo(()=>!math && usesMath(visible),[visible,math]);
+  useLayoutEffect(()=>{
+    if(needMath)void loadMath().then(renderer=>setMath(()=>renderer)).catch(()=>latest.current.onMessage('Formula renderer unavailable. Source preserved.','error'));
+  },[needMath]);
   const html = useMemo(() => {
     const page = visible.pages.find(p => p.id === pageId) ?? visible.pages[0];
     return renderHtmlShell(visible, page, renderPage(visible, page, {
-      sanitize: sanitizeBrowserHtml, publicOnly: false, editable: true,
+      sanitize: sanitizeBrowserHtml, publicOnly: false, editable: true, math,
     }), true);
-  }, [visible, pageId]);
+  }, [visible, pageId,math]);
 
   const selectionBar = useCallback((force = false) => {
     const el = editing.current;
@@ -136,6 +146,18 @@ export function PreviewFrame(props: PreviewFrameProps) {
     const el = doc && field && selectedNode(doc, target)?.querySelector<HTMLElement>(field.selector);
     if (!field || !el || !doc || editing.current === el) return;
     onSelect(target);
+    if(surface){
+      if(field.rich)return latest.current.onSource(target);
+      const group=generateId('edit');
+      const r=el.getBoundingClientRect(),style=doc.defaultView!.getComputedStyle(el);
+      setFrozen(project);
+      setOverlay({initial:el.innerText,
+        style:{left:r.left,top:r.top,width:r.width,height:Math.max(40,r.height),color:style.color,
+          background:doc.defaultView!.getComputedStyle(doc.body).backgroundColor,
+          fontFamily:style.fontFamily,fontSize:style.fontSize,fontWeight:style.fontWeight,lineHeight:style.lineHeight},
+        save:value=>onInput(group,current=>field.update(current,value.replace(/[\r\n]+/g,' ')))});
+      return;
+    }
     setFrozen(project);
     setGap(undefined);
     editing.current = el;
@@ -187,7 +209,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
     const sel = doc.getSelection();
     if (format || !el.contains(sel?.anchorNode ?? null)) sel?.selectAllChildren(el);
     if (format) selectionBar(true);
-  }, [doc, selectionBar]);
+  }, [doc, selectionBar,surface]);
 
   useImperativeHandle(props.handle, () => ({ edit, reveal(target) {
     if (doc) selectedNode(doc, target)?.scrollIntoView({ block: 'nearest' });
@@ -271,6 +293,12 @@ export function PreviewFrame(props: PreviewFrameProps) {
     const controller = new AbortController();
     const options = { signal: controller.signal };
     win.scrollTo(0, scroll.current.pageId === pageId ? scroll.current.y : 0);
+    const current=latest.current.selection;
+    const active=selectedNode(doc,current);
+    if (current.kind==='component'&&active){
+      const box=active.getBoundingClientRect();
+      if (box.top>win.innerHeight-80 || box.bottom<0) active.scrollIntoView({block:'center'});
+    }
     win.addEventListener('scroll', track, options);
     win.addEventListener('resize', track, options);
     doc.addEventListener('pointerdown', press, options);
@@ -384,11 +412,22 @@ export function PreviewFrame(props: PreviewFrameProps) {
       event.preventDefault();
       props.onContext({ kind: 'page', pageId }, { x: event.clientX, y: event.clientY });
     }}>
-    <div data-testid="preview-shell" data-device={device} className="mx-auto h-full overflow-hidden rounded-md bg-white"
+    <div data-testid="preview-shell" data-device={device} className="relative mx-auto h-full overflow-hidden rounded-md bg-white"
       style={{ width: widths[device] }}>
       <iframe ref={frameRef} title="Rhizomaybor visual website preview" data-testid="site-preview"
         sandbox="allow-same-origin" srcDoc={html} onLoad={() => setDoc(frameRef.current!.contentDocument!)}
         className="block h-full w-full border-0" />
+      {surface && doc && <FrameSurface doc={doc} pageId={pageId} activate={props.onActivate} context={props.onContext}
+        select={(hit,shift)=>shift && hit.kind==='component'?props.toggle(hit):props.onSelect(hit)}
+        scroll={()=>{scroll.current={pageId,y:doc.defaultView?.scrollY??0};window.dispatchEvent(new Event('scroll'))}}/>}
+      {overlay && <textarea autoFocus aria-label="Edit text in place" defaultValue={overlay.initial} style={overlay.style}
+        className="absolute resize-none outline outline-2 outline-accent"
+        onChange={e=>{if(!(e.nativeEvent as InputEvent).isComposing)overlay.save(e.target.value)}}
+        onCompositionEnd={e=>overlay.save(e.currentTarget.value)}
+        onKeyDown={e=>{if(!e.nativeEvent.isComposing&&['Enter','Escape'].includes(e.key)){
+          e.stopPropagation();e.preventDefault();e.currentTarget.blur();
+        }}}
+        onBlur={e=>{overlay.save(e.currentTarget.value);setOverlay(undefined);setFrozen(undefined)}}/>}
     </div>
     {doc && !frozen && selection.kind==='component' && selection.card==null && <Handles
       doc={doc} target={selection} apply={props.apply} at={props.at} cancel={cancelMove}
