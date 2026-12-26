@@ -599,8 +599,9 @@ const project = state.project;
   function changeProperty(sectionId: string, componentId: string, key: string, value: unknown) {
     dispatch({ type: 'update-project', label: 'updated ' + key, updater: p => updateComponentProperty(p, pageId, sectionId, componentId, key, value) });
   }
-  const commands = actions(selection);
-  const run = (id: string, target = selection) => (target === selection ? commands : actions(target))[id]?.run();
+  // Tree traversal and action availability are only needed by menus and commands.
+  const commands = menu ? actions(selection) : undefined;
+  const run = (id: string, target = selection) => (target === selection && commands ? commands : actions(target))[id]?.run();
   const context = (target: EditorSelection, point: Point) => {
     setPanel(null);
     if(target.kind==='component' && batch.includes(target.componentId)) focusSelection(target);else setSelection(target);
@@ -701,7 +702,7 @@ const project = state.project;
       </header>
 
       <div className="relative flex min-h-0 flex-1">
-{menu && <ActionMenu items={menuIds.map(id => commands[id]).filter(Boolean)} point={menu.point} close={() => setMenu(null)} />}
+{menu && commands && <ActionMenu items={menuIds.map(id => commands[id]).filter(Boolean)} point={menu.point} close={() => setMenu(null)} />}
         {panel?.kind === 'tree' && <StructurePanel project={project} pageId={page.id} selection={selection} onPage={openPage}
           onSelect={target => { setSelection(target); canvas.current?.reveal(target); }} run={run}
           onAddSection={addSectionToPage} onOpenDocument={openDocument} onAddDocument={addDocument}

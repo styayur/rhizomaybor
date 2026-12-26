@@ -4,6 +4,7 @@ import process from 'node:process';
 
 import {
   copyExport,
+  exposeSegmentFiles,
   excludePublicRoutes,
   installStagedAssets,
   removeStagedAssets,
@@ -45,6 +46,7 @@ try {
     DIGITAL_GARDEN_OUTPUT_DIR: path.join('.', 'out'),
   });
 
+  exposeSegmentFiles('out');
   fs.writeFileSync(path.join('out', '.nojekyll'), '');
   runScript('scripts/check-links.mjs', [], { DIGITAL_GARDEN_OUTPUT_DIR: 'out' });
   runScript(

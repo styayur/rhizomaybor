@@ -93,3 +93,21 @@ export class BuildCommandError extends Error {
 }
 
 
+
+// Windows exports can leave segment responses in subdirectories. The client
+// requests dotted names on every OS. Keep the originals and audit both forms.
+export function exposeSegmentFiles(root) {
+  for (const relative of fs.readdirSync(root, { recursive: true })) {
+    if (!relative.endsWith('.txt')) continue;
+    const parts = relative.split(path.sep);
+    const start = parts.findIndex((part) => part.startsWith('__next.'));
+    if (start < 0 || start === parts.length - 1) continue;
+    const source = path.join(root, relative);
+    const alias = path.join(root, ...parts.slice(0, start), parts.slice(start).join('.'));
+    if (fs.existsSync(alias)) {
+      if (!fs.readFileSync(source).equals(fs.readFileSync(alias))) {
+        throw Error('Conflicting static segment response for ' + relative);
+      }
+    } else fs.copyFileSync(source, alias, fs.constants.COPYFILE_EXCL);
+  }
+}
