@@ -132,7 +132,7 @@ function Install-PackageForTest([string]$path) {
     }
 }
 function Test-Editor([string]$phase) {
-    if (Get-Process -Name Rhizomaybor -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw 'Unexpected background editor' }
+    if (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw 'Unexpected background editor' }
     $phase | Set-Content "$root\rhizomaybor.project.json" -Encoding utf8NoBOM
     $result = "$root\$phase\.rhizomaybor\project.json"
     $app = Start-Process -FilePath $probe -WindowStyle Hidden -PassThru
