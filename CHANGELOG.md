@@ -4,6 +4,17 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## Unreleased
 
+## [0.8.0] - 2026-12-26
+
+### Expressivity
+
+- Move, group and resize blocks on the canvas. Apply validated flow, flex or grid styles with tablet and phone overrides. Keyboard and touch alternatives remain in the action menu.
+- Save a local component or group as a shared definition. Insert linked copies, override their properties and detach them. Six original bilingual starter projects include linked pages and sample documents.
+- Render supported Markdown math with local KaTeX and static MathML. Preserve JSON, project 7z and website ZIP and 7z export. No new npm or Rust dependencies.
+- Validate nested references and archive directories. Project imports are limited to 10,000 unencrypted entries and 256 MiB compressed and expanded. Media in generated pages is limited to same-origin or embedded resources. Keep local copies of remote images.
+- Project and schema versions stay at 0.5.0. Use this version to publish layouts with containers, responsive styles or shared definitions. Older editors cannot resolve those extensions. Windows installers remain unsigned.
+- [Guide](docs/user-guide.md) · [Architecture](docs/architecture.md) · [Source and licence review](docs/expressivity-review.md)
+
 ## [0.7.0] - 2026-12-26
 
 ### Immediacy

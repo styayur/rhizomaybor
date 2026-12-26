@@ -85,7 +85,17 @@ const richText = (key: string, label: string): PropertyDefinition => ({
 });
 const link = (key: string, label: string): PropertyDefinition => ({ key, label, type: 'link' });
 
-export const COMPONENT_REGISTRY: ComponentDefinition[] = [
+const layouts = [...new Set(SECTION_REGISTRY.flatMap(section=>section.layouts))];
+const builtins: ComponentDefinition[] = [
+  {
+    type:'container',label:'Container',description:'Group blocks in flow, a flexible row or a responsive grid.',
+    category:'structure',allowedLayouts:layouts,properties:[],defaultProps:{},
+  },
+  {
+    type:'note',label:'Margin note',description:'A short complementary note with a visible label.',
+    category:'content',allowedLayouts:layouts,properties:[text('title','Label'),richText('body','Note')],
+    defaultProps:{title:'In the margin',body:'<p>Keep a question or a reference beside this passage.</p>'},
+  },
   {
     type: 'hero',
     label: 'Hero',
@@ -297,6 +307,30 @@ export const COMPONENT_REGISTRY: ComponentDefinition[] = [
   },
 ];
 
+export type Registration = ComponentDefinition & {
+  version:string;
+  containers: ('section'|'container')[];
+  editing:'group'|'fields';
+  renderer:string;
+  responsive:boolean;
+  resources:string[];
+  output:'static-html';
+  semantics:string;
+};
+
+const semantics: Record<string,string> = {
+  note:'aside', hero:'h1', heading:'h2–h4', image:'figure with alt', button:'link', cardGrid:'articles',
+  quote:'blockquote', callout:'aside', collection:'section', divider:'separator',container:'group',html:'fragment',richText:'prose',
+};
+
+// Registration is build-time only. Imported JSON never supplies executable code.
+export function registerComponent(definition:ComponentDefinition):Registration {
+  if (!Object.hasOwn(semantics,definition.type)) throw new Error('Missing static renderer contract.');
+  return {...definition,version:'1.0.0',containers:['section','container'],editing:definition.type==='container'?'group':'fields',
+    renderer:definition.type,responsive:true,resources:definition.type==='image'?['project-asset']:[],
+    output:'static-html',semantics:semantics[definition.type]};
+}
+export const COMPONENT_REGISTRY = builtins.map(registerComponent);
 export const COMPONENT_BY_TYPE = new Map(COMPONENT_REGISTRY.map((definition) => [definition.type, definition]));
 export const SECTION_BY_TYPE = new Map(SECTION_REGISTRY.map((definition) => [definition.type, definition]));
 
@@ -328,12 +362,13 @@ export function createComponent(type: string): Component {
   return {
     id: generateId(type),
     type,
-    version: '1.0.0',
+    version: definition.version,
+    ...(type==='container'?{blocks:[],design:{base:{display:'flex',direction:'column',gap:'16px'}}}:{}),
     label: definition.label,
     props: Object.fromEntries(
       definition.properties.map((property) => [
         property.key,
-        createProperty(property.key, property, definition.defaultProps[property.key] ?? ''),
+        createProperty(property.key, property, structuredClone(definition.defaultProps[property.key] ?? '')),
       ]),
     ),
     settings: {},

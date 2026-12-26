@@ -6,7 +6,7 @@ Rhizomaybor itself is licensed under MPL-2.0. The following dependencies retain 
 
 - Package: `@muyajs/core`
 - License: MIT
-- Source: https://github.com/marktext/marktext
+- Source: [marktext/muya at dfcdb8b](https://github.com/marktext/muya/tree/dfcdb8b757ff41c6e83950e86597daa86a8fc0b7) and [local patch provenance](../security/muya-provenance.json)
 - Use: MarkText-compatible visual Markdown editing engine
 
 ## 7-Zip WASM
@@ -38,6 +38,12 @@ The browser loads the local UMD/WASM runtime. It does not download an executable
 
 - Next.js and React retain their respective package licenses
 - Use: online editor, existing garden website and static build
+
+## Typesetting and original examples
+
+The Markdown renderer uses the existing [KaTeX](https://github.com/KaTeX/KaTeX) package (MIT) for MathML. The generated page does not load the KaTeX runtime. Fontsource packages for Cormorant Garamond, Inter, Source Serif 4 and JetBrains Mono declare OFL-1.1. Keep their font licences and copyright notices when distributing fonts. The six Expressivity examples use original prose, system font fallbacks and CSS. They contain no third-party themes, logos or sample media.
+
+See the [design and licence comparison](expressivity-review.md) and [GLib provenance](../security/glib-provenance.json). Expressivity introduces no dependency version changes. The lockfile entry for khroma 2.1.0 lacks an SPDX string. Its distribution includes an MIT licence from Fabio Spampinato and Andrew Maney. caniuse-lite data is CC-BY-4.0. Native image tooling includes LGPL components. Keep upstream terms with any redistributed binaries.
 
 ## Playwright and Vitest
 

@@ -82,6 +82,7 @@ export function safeDynamicAttributes(html: string): string[] {
     (attribute) =>
       /^[a-z_:][a-z0-9_.:-]*$/.test(attribute) &&
       !attribute.startsWith('on') &&
+      !/^(data-editor-|data-card-index$|data-rz$|data-component-type$|draggable$)/.test(attribute) &&
       !DANGEROUS_ATTRIBUTES.has(attribute),
   );
 }

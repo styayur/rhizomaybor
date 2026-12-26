@@ -1,5 +1,9 @@
 'use client';
 
+import { findComponent } from '@/lib/project/editor-state';
+import { resolveNode } from '@/lib/project/tree';
+import { DesignTools, SharedTools, type ApplyEdit } from './DesignTools';
+import type { Breakpoint } from '@/lib/project/design';
 import { useEffect, useMemo, useState } from 'react';
 import type { Component, Page, Section, SiteProject } from '@/lib/project/schema';
 import type { EditorSelection } from '@/lib/project/editor-types';
@@ -14,6 +18,10 @@ import { cn } from '@/lib/utils';
 export type Inspect = { tab: 'content' | 'layout' | 'theme'; field?: string };
 type Props = {
   initial: Inspect;
+  apply:ApplyEdit;
+  ids:string[];
+  at:Breakpoint;
+  setAt:(value:Breakpoint)=>void;
   project: SiteProject;
   baseline: SiteProject;
   selection: EditorSelection;
@@ -43,7 +51,8 @@ export function Inspector(props: Props) {
   }, [props.initial]);
   const page = 'pageId' in selection ? project.pages.find((item) => item.id === selection.pageId) : undefined;
   const section = page && 'sectionId' in selection ? page.sections.find((item) => item.id === selection.sectionId) : undefined;
-  const component = section && 'componentId' in selection ? section.components.find((item) => item.id === selection.componentId) : undefined;
+  const raw = section && 'componentId' in selection ? findComponent(section,selection.componentId) : undefined;
+  const component=raw && resolveNode(project,raw);
   const nav = selection.kind === 'navigation' ? project.navigation.items.find((item) => item.id === selection.navigationItemId) : undefined;
   const definition = component ? COMPONENT_BY_TYPE.get(component.type) : undefined;
   const sectionDefinition = section ? SECTION_BY_TYPE.get(section.type) : undefined;
@@ -71,6 +80,7 @@ export function Inspector(props: Props) {
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
         {tab === 'content' && <>
           {component && definition && <div className="space-y-4">
+            {raw && <SharedTools node={raw} project={project} apply={props.apply}/>}
             <div className="flex items-center justify-between"><button type="button" onClick={() => onDeleteComponent(section!.id, component.id)} className="text-[12px] text-danger/80 hover:text-danger">Remove</button></div>
 {component.type === 'image' && (() => {
               const settings = component.settings;
@@ -81,6 +91,7 @@ export function Inspector(props: Props) {
                 <Field label="Crop"><select className="ed-input" value={String(settings.imageCrop ?? 'natural')} onChange={e => set({ imageCrop: e.target.value })}>
                   <option value="natural">Natural</option><option value="square">Square</option><option value="wide">16 ∶ 9</option>
                 </select></Field>
+                <Field label="Focal point (%)"><input className="ed-input" type="range" min="0" max="100" value={Number(settings.focalY??50)} onChange={e=>set({focalY:Number(e.target.value)})}/></Field>
                 <Field label="Image link"><input data-field="imageLink" className="ed-input" value={String(settings.imageLink ?? '')} onChange={e => set({ imageLink: e.target.value })} /></Field>
               </>;
             })()}
@@ -123,7 +134,9 @@ export function Inspector(props: Props) {
           {selection.kind === 'none' && <p className="pt-2 text-[13px] leading-relaxed text-muted">Click a title, paragraph, card, image, button or navigation label in the preview.</p>}
         </>}
 
-        {tab === 'layout' && <div className="space-y-4"><button type="button" onClick={() => { onSelect({ kind: 'page', pageId: page?.id ?? project.pages[0].id }); setTab('content'); }} className="block w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent-soft/55"><span className="ed-label mb-0.5 block">Page</span><span className="block text-[13px] text-ink">{page?.title ?? project.pages[0].title}</span></button>{section && sectionDefinition && <><Field label="Section layout"><select className="ed-input" data-testid="section-layout" value={section.layout} onChange={(event) => onSection(section.id, { layout: event.target.value })}>{sectionDefinition.layouts.filter(layout => section.components.every(c => COMPONENT_BY_TYPE.get(c.type)?.allowedLayouts.includes(layout))).map((layout) => <option key={layout} value={layout}>{layout}</option>)}</select></Field><Field label="Layout variant"><select className="ed-input" value={section.variant ?? sectionDefinition.variants[0]} onChange={(event) => onSection(section.id, { variant: event.target.value })}>{sectionDefinition.variants.map((variant) => <option key={variant} value={variant}>{variant}</option>)}</select></Field></>}{component && <Field label="Component label"><input className="ed-input" value={component.label ?? ''} onChange={(event) => onComponentSettings(section!.id, component.id, { label: event.target.value })} /></Field>}</div>}
+        {tab === 'layout' && <div className="space-y-4">
+          {section && <DesignTools target={raw??section} ids={props.ids} at={props.at} setAt={props.setAt} project={project} apply={props.apply}/>}
+          <button type="button" onClick={() => { onSelect({ kind: 'page', pageId: page?.id ?? project.pages[0].id }); setTab('content'); }} className="block w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent-soft/55"><span className="ed-label mb-0.5 block">Page</span><span className="block text-[13px] text-ink">{page?.title ?? project.pages[0].title}</span></button>{section && sectionDefinition && <><Field label="Section layout"><select className="ed-input" data-testid="section-layout" value={section.layout} onChange={(event) => onSection(section.id, { layout: event.target.value })}>{sectionDefinition.layouts.filter(layout => section.components.every(c => COMPONENT_BY_TYPE.get(c.type)?.allowedLayouts.includes(layout))).map((layout) => <option key={layout} value={layout}>{layout}</option>)}</select></Field><Field label="Layout variant"><select className="ed-input" value={section.variant ?? sectionDefinition.variants[0]} onChange={(event) => onSection(section.id, { variant: event.target.value })}>{sectionDefinition.variants.map((variant) => <option key={variant} value={variant}>{variant}</option>)}</select></Field></>}{component && <Field label="Component label"><input className="ed-input" value={component.label ?? ''} onChange={(event) => onComponentSettings(section!.id, component.id, { label: event.target.value })} /></Field>}</div>}
 
         {tab === 'theme' && <div className="space-y-4"><Field label="Theme name"><input className="ed-input" value={project.theme.name} onChange={(event) => onTheme({ name: event.target.value })} /></Field><div className="grid grid-cols-2 gap-2">{Object.entries(project.theme.colors).map(([key, value]) => <Field key={key} label={key}><div className="flex gap-2"><input type="color" value={String(value)} onChange={(event) => onTheme({ colors: { [key]: event.target.value } })} className="h-9 w-9 shrink-0 cursor-pointer rounded border border-line bg-panel p-0.5" /><input className="ed-input min-w-0 font-mono text-[11px]" value={String(value)} onChange={(event) => /^#[0-9a-fA-F]{6}$/.test(event.target.value) && onTheme({ colors: { [key]: event.target.value } })} /></div></Field>)}</div><div className="grid grid-cols-2 gap-2"><Field label="Heading"><select className="ed-input" value={project.theme.typography.heading} onChange={(event) => onTheme({ typography: { heading: event.target.value as 'serif' | 'sans' | 'mono' } })}><option value="serif">Serif</option><option value="sans">Sans</option><option value="mono">Mono</option></select></Field><Field label="Body"><select className="ed-input" value={project.theme.typography.body} onChange={(event) => onTheme({ typography: { body: event.target.value as 'serif' | 'sans' | 'mono' } })}><option value="serif">Serif</option><option value="sans">Sans</option><option value="mono">Mono</option></select></Field></div><Field label="Type scale"><select className="ed-input" value={project.theme.typography.scale} onChange={(event) => onTheme({ typography: { scale: event.target.value as 'compact' | 'balanced' | 'expressive' } })}><option value="compact">Compact</option><option value="balanced">Balanced</option><option value="expressive">Expressive</option></select></Field><Field label="Spacing"><select className="ed-input" value={project.theme.spacing} onChange={(event) => onTheme({ spacing: event.target.value as 'compact' | 'cozy' | 'spacious' })}><option value="compact">Compact</option><option value="cozy">Cozy</option><option value="spacious">Spacious</option></select></Field><Field label="Corner radius"><select className="ed-input" value={project.theme.radius} onChange={(event) => onTheme({ radius: event.target.value as 'none' | 'soft' | 'round' })}><option value="none">None</option><option value="soft">Soft</option><option value="round">Round</option></select></Field></div>}
       </div>

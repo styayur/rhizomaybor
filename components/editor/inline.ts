@@ -12,6 +12,7 @@ const fields: Record<string, Record<string, string>> = {
   heading: { title: ':is(h2,h3,h4)', description: '.heading-description' },
   richText: { body: '.prose' },
   quote: { text: 'blockquote > div', attribution: 'blockquote > cite' },
+  note: { title:'aside > strong', body:'aside > div' },
   callout: { title: 'aside > strong', body: 'aside > div' },
   collection: { title: '.collection > h2' },
   button: { label: '.button' },
@@ -20,7 +21,7 @@ const fields: Record<string, Record<string, string>> = {
   html: { body: '.html-block' },
 };
 
-export const componentSelector = 'body > main > section[data-editor-kind="section"] > .section-inner > [data-editor-kind="component"]';
+export const componentSelector = 'body > main > section[data-editor-kind="section"] > .section-inner [data-editor-kind="component"]';
 export const sectionSelector = 'body > main > section[data-editor-kind="section"]';
 export const navSelector = 'body > nav > .nav-links > [data-editor-kind="navigation"]';
 export const cardSelector = componentSelector + ' > .card-grid > article[data-card-index]';

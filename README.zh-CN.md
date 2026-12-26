@@ -1,6 +1,6 @@
 # Rhizomaybor
 
-面向个人网站与数字花园的可视化编辑器。排列组件、用 Muya 写作，然后导出独立静态网站。在线版和桌面版共用一套项目格式，无需账户或后台。
+面向个人网络的开放、本地优先、可视化创作与出版环境。排列组件、用 Muya 写作，然后导出独立静态网站。在线版和桌面版共用一套项目格式，无需账户或后台。
 
 ## 开始使用
 
@@ -10,9 +10,11 @@
 
 [用户指南](docs/user-guide.md) · [English](README.md)
 
-**v0.7.0 · Immediacy** — 双击标题或 HTML 段落即可原位编辑。右键或长按打开操作菜单，点击当前页名称查看结构，用 **＋** 插入组件，点击 **i** 搜索指引。[交互变化与验收记录](docs/immediacy.md)
+**v0.8.0 · Expressivity** — 创建响应式布局、跨容器移动和编组、复用共享组件，或从六款双语项目开始。双击原位编辑，右键、长按或 Shift+F10 打开操作菜单。[布局与共享指南](docs/user-guide.md#arrange-a-page) · [发行变更](CHANGELOG.md#080---2026-12-26)
 
-![Rhizomaybor 可视化编辑器](docs/assets/immediacy/desktop-01-workspace.png)
+导入支持无加密、无链接的 7z 项目，压缩与展开体积上限均为 256 MiB，条目上限为 10,000。网站媒体使用本地文件或嵌入数据。
+
+![Rhizomaybor 可视化编辑器](docs/assets/expressivity.png)
 
 ## 本地运行编辑器
 

@@ -5,13 +5,15 @@ declare module '7z-wasm' {
     writeFile(path: string, data: Uint8Array): void;
     readFile(path: string): Uint8Array;
     readdir(path: string): string[];
+    lstat(path: string): {mode:number};
+    isLink(mode:number):boolean;
     stat(path: string): { mode: number };
     isDir(mode: number): boolean;
   };
 
   export type SevenZipInstance = {
     FS: SevenZipFS;
-    callMain(args: string[]): void;
+    callMain(args: string[]): number;
   };
 
   export type SevenZipOptions = {

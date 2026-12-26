@@ -1,6 +1,6 @@
 # Rhizomaybor
 
-A visual editor for personal sites and digital gardens. Arrange components, write with Muya, then export a standalone static website. The browser and desktop editors share one project format and require no account or backend.
+An open, local-first visual publishing environment for the personal web. Arrange components, write with Muya, then export a standalone static website. The browser and desktop editors share one project format and require no account or backend.
 
 ## Try it
 
@@ -10,9 +10,9 @@ A visual editor for personal sites and digital gardens. Arrange components, writ
 
 [User guide](docs/user-guide.md) · [简体中文](README.zh-CN.md)
 
-**v0.7.0 · Immediacy** — Double-click a heading or HTML paragraph to edit it. Right-click or hold for actions. Open the current page name for structure, use **＋** to insert and **i** to search the guide. [Interaction changes and verification](docs/immediacy.md)
+**v0.8.0 · Expressivity** — Build responsive layouts, move and group blocks, save linked components and start from six bilingual projects. Double-click to write. Right-click, long-press or press Shift+F10 for actions. [Layout and sharing guide](docs/user-guide.md#arrange-a-page) · [Release changes](CHANGELOG.md#080---2026-12-26)
 
-![Rhizomaybor visual editor](docs/assets/immediacy/desktop-01-workspace.png)
+![Rhizomaybor visual editor](docs/assets/expressivity.png)
 
 ## Run the editor locally
 
@@ -44,7 +44,7 @@ npm run export:website                                     # publishable website
 npm run export:website -- --format zip                     # publishable website as ZIP
 ```
 
-Inspect the archive before publishing.
+Inspect the archive before publishing. Import accepts unencrypted 7z projects up to 256 MiB compressed and expanded, with at most 10,000 entries and no links. Website media loads from local files or embedded data.
 
 ## Privacy and publication boundaries
 

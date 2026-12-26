@@ -1,6 +1,6 @@
 # Project Schema
 
-Rhizomaybor v0.5.0 uses `schemaVersion: "0.5.0"`.
+Rhizomaybor v0.8.0 uses `schemaVersion: "0.5.0"`.
 
 The canonical file is `rhizomaybor.project.json`. The desktop shell also stores a copy at `.rhizomaybor/project.json`.
 
@@ -30,6 +30,15 @@ type SiteProject = {
 ```
 
 Objects use open schemas. Unknown fields survive validation and round-trip operations.
+
+## Optional visual fields since Expressivity
+
+Existing 0.5.0 records require no rewrite. Use a current editor for extended projects. Earlier renderers cannot interpret shared overrides or layout declarations. An older editor may reject unknown block types. Keep an editable backup.
+
+- A local container holds an ordered `blocks: Component[]`. Up to 48 children and eight component levels are permitted. Existing section capacities remain in force. Each section or block may have `design` with base, tablet and mobile maps. See [the typed vocabulary](../lib/project/design.ts) for accepted values.
+- The optional project array `sharedComponents` stores entries with id, name, version 1 and root. The root is an ordinary tree with no shared references. This prevents indirect and direct cycles. An instance uses its own stable id, matching type and sharedId. Props and settings override the root by key. Design overrides merge per breakpoint. Children resolve from the definition.
+- Shared definitions are project source. The renderer expands an instance in its destination context. An unplaced definition never produces a page. The library has no separate publication status. Publishing an instance authorises its shared text. Private linked documents and assets remain withheld.
+- Unknown data survives at open schema boundaries. The design grammar, definition version and supported component types are closed. Invalid extended data fails validation before import, recovery or export.
 
 ## IDs
 
