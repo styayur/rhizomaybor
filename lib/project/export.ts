@@ -1,3 +1,4 @@
+import pkg from '../../package.json';
 import { PROJECT_VERSION, SCHEMA_VERSION, type ExportManifest, type SiteProject } from './schema';
 import { buildStandaloneSite, type GeneratedFile } from './render-site';
 import type { HtmlSanitizer } from './content';
@@ -156,7 +157,7 @@ export async function createExportPlan(
     createdAt: now.toISOString(),
     build: {
       tool: 'rhizomaybor',
-      toolVersion: PROJECT_VERSION,
+      toolVersion: pkg.version,
       nodeVersion: typeof process === 'undefined' ? undefined : process.version,
       platform: typeof navigator === 'undefined' ? 'server' : navigator.platform,
     },

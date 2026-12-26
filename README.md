@@ -10,7 +10,9 @@ A visual editor for personal sites and digital gardens. Arrange components, writ
 
 [User guide](docs/user-guide.md) · [简体中文](README.zh-CN.md)
 
-![Rhizomaybor visual editor](docs/assets/editor.png)
+**v0.7.0 · Immediacy** — Double-click a heading or HTML paragraph to edit it. Right-click or hold for actions. Open the current page name for structure, use **＋** to insert and **i** to search the guide. [Interaction changes and verification](docs/immediacy.md)
+
+![Rhizomaybor visual editor](docs/assets/immediacy/desktop-01-workspace.png)
 
 ## Run the editor locally
 

@@ -4,6 +4,16 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## Unreleased
 
+## [0.7.0] - 2026-12-26
+
+### Immediacy
+
+- The editor opens on a full-width canvas with contextual actions, inline HTML and text editing, grouped undo and touch and keyboard paths.
+- Page search, nested structure, page management, component insertion, properties and the searchable guide open on demand. The project menu holds file and desktop operations.
+- Image components support local replacement, width, crop and links. Public output omits editing controls, selection styles and unpublished linked documents and assets.
+- Project and schema versions remain 0.5.0. Existing JSON, editable 7z, public ZIP and public 7z workflows remain available. Desktop installers remain unsigned.
+- See [the interaction guide and browser evidence](docs/immediacy.md).
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

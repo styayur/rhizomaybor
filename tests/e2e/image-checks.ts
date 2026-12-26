@@ -8,6 +8,7 @@ export async function checkEditorImages(page: Page, basePath: string, origin?: s
   });
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin ? new URL(`${basePath}/editor/`, origin).href : `${basePath}/editor/`);
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-post-building-a-garden').click();
   const leaf = page.locator('.marktext-editor img[alt="A simple leaf illustration"]');

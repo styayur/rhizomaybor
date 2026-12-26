@@ -1,3 +1,4 @@
+import pkg from '../../package.json';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -59,6 +60,8 @@ describe('publication boundary and 7z export', () => {
     const project = publishableProject();
     const plan = await createExportPlan(project, 'website', sanitizeServerHtml, new Date('2026-11-06T12:00:00.000Z'));
     expect(plan.manifest.archiveMode).toBe('website');
+    expect(plan.manifest.build.toolVersion).toBe(pkg.version);
+    expect(plan.manifest.schemaVersion).toBe('0.5.0');
     expect(plan.manifest.files.length).toBeGreaterThan(0);
     expect(plan.files.some((file) => file.path === 'rhizomaybor.project.json')).toBe(false);
     expect(plan.files.some((file) => file.path === 'index.html')).toBe(true);

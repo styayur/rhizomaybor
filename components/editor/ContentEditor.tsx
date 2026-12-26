@@ -181,6 +181,7 @@ export function ContentEditor({
   initialValue,
   onApply,
   onClose,
+  source = false,
   imageDocumentPath = '/',
 }: {
   title: string;
@@ -188,11 +189,12 @@ export function ContentEditor({
   initialValue: string;
   onApply: (value: string) => void;
   onClose: () => void;
+  source?: boolean;
   imageDocumentPath?: string;
 }) {
   const analysis = useMemo(() => analyzeHtml(format === 'html' ? initialValue : markdownToHtml(initialValue)), [format, initialValue]);
   const [mode, setMode] = useState<'visual' | 'source' | 'preview'>(
-    format === 'html' && analysis.recommendation === 'source-only' ? 'source' : 'visual',
+    source || (format === 'html' && analysis.recommendation === 'source-only') ? 'source' : 'visual',
   );
   const [value, setValue] = useState(initialValue);
   const previewHtml = useMemo(
@@ -200,6 +202,16 @@ export function ContentEditor({
     [format, value],
   );
   const changed = value !== initialValue;
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+        event.stopImmediatePropagation();
+        if (!changed || window.confirm('Discard unapplied content changes?')) onClose();
+      }
+    }
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [changed, onClose]);
 
   return (
     <div className="ed-backdrop fixed inset-0 z-[100] flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={`Edit ${title}`}>

@@ -1,0 +1,222 @@
+import { test, expect, type Page } from '@playwright/test';
+import demo from '../../examples/project/rhizomaybor.project.json';
+
+const canvas = (page: Page) => page.frameLocator('[data-testid=site-preview]');
+const action = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
+const title = (page: Page) => canvas(page).locator('h1');
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/editor/');
+  await expect(title(page)).toBeVisible();
+});
+
+test('canvas stays fixed as tools open, keyboard actions reflect the current target', async ({ page }) => {
+  const preview = page.getByTestId('site-preview');
+  const bounds = await preview.boundingBox();
+  expect(bounds!.width).toBeGreaterThan(page.viewportSize()!.width * .94);
+  await expect(page.locator('aside')).toHaveCount(0);
+  await title(page).click();
+  await page.keyboard.press('Shift+F10');
+  await expect(action(page, 'Edit in place')).toBeFocused();
+  await expect(action(page, 'Move up')).toHaveCount(0);
+  await page.keyboard.press('End');
+  await expect(action(page, 'Delete component')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(action(page, 'Edit in place')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press(']');
+  await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
+  expect(await preview.boundingBox()).toEqual(bounds);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('[');
+  await expect(page.getByTestId('section-0')).toBeVisible();
+  expect(await preview.boundingBox()).toEqual(bounds);
+  await page.keyboard.press('Escape');
+  await page.mouse.click(page.viewportSize()!.width - 3, page.viewportSize()!.height - 4, { button: 'right' });
+  await expect(action(page, 'Page settings')).toBeVisible();
+  await expect(action(page, 'Delete component')).toHaveCount(0);
+  const menu = (await page.getByRole('menu').boundingBox())!;
+  expect(menu.x + menu.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(menu.y + menu.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await action(page, 'Site theme').click();
+  await expect(page.getByLabel('Theme name')).toBeVisible();
+});
+
+test('inline IME stays in the same document, recovers and undoes as one edit', async ({ page }) => {
+  const heading = title(page);
+  const original = await heading.innerText();
+  await heading.dblclick();
+  await expect(heading).toHaveAttribute('contenteditable', 'plaintext-only');
+  const handle = await heading.elementHandle();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('春');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: '花园', selectionStart: 2, selectionEnd: 2 });
+  await expect(heading).toHaveText('春花园');
+  await cdp.send('Input.insertText', { text: '花园' });
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.insertText('之');
+  await expect(page.getByText(/autosaved/)).toBeVisible();
+  expect(await handle!.evaluate(el => el === el.ownerDocument.activeElement)).toBe(true);
+  await expect(heading).toHaveText('春花之园');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(heading).toHaveText(original);
+  await page.getByRole('button', { name: /^Redo/ }).click();
+  await expect(heading).toHaveText('春花之园');
+  await expect(page.getByText(/autosaved/)).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Restore' }).click();
+  await expect(heading).toHaveText('春花之园');
+});
+
+test('rich selection formats, links and reopens HTML source', async ({ page }) => {
+  const description = canvas(page).locator('.hero-description');
+  await description.locator('p').first().dblclick();
+  await expect(description).toHaveAttribute('contenteditable', 'true');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('A green garden');
+  await page.keyboard.press('Control+a');
+  await page.getByRole('button', { name: 'Bold' }).click();
+  await expect(description.locator('b,strong')).toHaveText('A green garden');
+  await page.keyboard.press('Control+a');
+  page.once('dialog', dialog => dialog.accept('/writing/'));
+  await page.getByRole('button', { name: 'Add link' }).click();
+  await expect(description.locator('a')).toHaveAttribute('href', '/writing/');
+  await page.keyboard.press('Escape');
+  await description.click({ button: 'right' });
+  await action(page, 'Edit source').click();
+  await expect(page.getByTestId('content-source-editor')).toHaveValue(/href="\/writing\/"/);
+  await page.getByTestId('content-source-editor').fill((await page.getByTestId('content-source-editor').inputValue()) + '<p>Second paragraph</p>');
+  await page.getByTestId('apply-content').click();
+  await expect(description.locator('p').last()).toHaveText('Second paragraph');
+  await expect(description.locator('a')).toHaveText('A green garden');
+});
+
+test('search, insertion, duplication, moves, deletion and structural undo', async ({ page }) => {
+  await title(page).click({ button: 'right' });
+  await action(page, 'Insert before').click();
+  await page.getByLabel('Category').selectOption('content');
+  await page.getByLabel('Find component').fill('Heading');
+  await page.getByTestId('add-heading').click();
+  const components = canvas(page).locator('.section').first().locator('.component');
+  await expect(components.first()).toHaveClass(/component-heading/);
+  await components.first().click({ button: 'right' });
+  await action(page, 'Duplicate').click();
+  await expect(components).toHaveCount(3);
+  await components.nth(1).click({ button: 'right' });
+  await action(page, 'Move down').click();
+  await expect(components.last()).toHaveClass(/component-heading/);
+  await components.last().click({ button: 'right' });
+  await action(page, 'Delete component').click();
+  await expect(components).toHaveCount(2);
+  await page.keyboard.press('Control+z');
+  await expect(components).toHaveCount(3);
+  await page.keyboard.press('Control+y');
+  await expect(components).toHaveCount(2);
+});
+
+test('page lifecycle and bidirectional selection with legacy project input', async ({ page }) => {
+  await page.getByTestId('project-file-input').setInputFiles({ name: 'lucidity.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(demo)) });
+  await expect(page.getByText(/Imported Rhizomaybor/)).toBeVisible();
+  await page.getByTestId('left-expand').click();
+  await page.getByLabel('Search pages').fill('writing');
+  await page.getByTestId('page-page-writing').click();
+  await expect(page.getByTestId('left-expand')).toContainText('Writing');
+  await page.getByTestId('section-0').click();
+  await expect(canvas(page).locator('.rhizomaybor-editor-active')).toHaveAttribute('data-section-index', '0');
+  await page.getByLabel('Search pages').fill('');
+  await page.getByTestId('page-page-home').click();
+  await title(page).click();
+  await expect(page.locator('aside button[aria-current=true]').filter({ hasText: /hero/i })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await page.getByLabel('Page title').fill('Meadow');
+  await page.getByLabel('Page path').fill('/writing/');
+  await expect(page.getByText(/Use a unique path/)).toBeVisible();
+  await page.getByLabel('Page path').fill('/meadow/');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('left-expand').click();
+  await expect(page.locator('aside').getByText('/meadow/')).toBeVisible();
+  page.once('dialog', d => d.accept());
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.locator('aside').getByText('/meadow/')).toHaveCount(0);
+  await page.getByRole('button', { name: 'New', exact: true }).click();
+  await expect(page.getByLabel('Page title')).toHaveValue('New page');
+});
+
+test('guide search and editor appearance stay independent of site content', async ({ page }) => {
+  const color = await title(page).evaluate(el => getComputedStyle(el).color);
+  await page.getByTestId('editor-theme').click();
+  await expect(page.locator('.editor-scope')).toHaveClass(/is-dark/);
+  expect(await title(page).evaluate(el => getComputedStyle(el).color)).toBe(color);
+  await page.getByTestId('editor-info').click();
+  await expect(page.locator('dialog section')).toHaveCount(9);
+  await page.getByLabel('Search guide').fill('IndexedDB');
+  await expect(page.locator('dialog section')).toHaveCount(1);
+  await page.getByLabel('Guide category').selectOption({ label: 'Diagnostics' });
+  await expect(page.locator('dialog')).toContainText('Schema');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog')).toBeHidden();
+});
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('long press and explicit actions expose the same editing path', async ({ page }) => {
+    const rect = (await title(page).boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + 20, y: rect.y + 12 }] });
+    await expect(action(page, 'Edit in place')).toBeVisible();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await action(page, 'Properties').tap();
+    await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
+    await page.getByTestId('inspector-collapse').tap();
+    await page.getByRole('button', { name: 'More actions' }).tap();
+    await action(page, 'Edit in place').tap();
+    await expect(title(page)).toHaveAttribute('contenteditable', 'plaintext-only');
+  });
+});
+test('media capabilities bind a local file, crop, link, detach and undo', async ({ page }) => {
+  await page.getByTestId('insert').click();
+  await page.getByTestId('add-image').click();
+  const block = canvas(page).locator('.component-image');
+  await block.click({ button: 'right' });
+  await expect(action(page, 'Edit source')).toHaveCount(0);
+  await expect(action(page, 'Remove image')).toHaveCount(0);
+  await action(page, 'Replace image').click();
+  await page.getByLabel('Replace from device').setInputFiles('examples/content/published/assets/leaf.svg');
+  await expect(block.locator('img')).toBeVisible();
+  await page.getByLabel('Alt text').fill('A green leaf');
+  await page.getByLabel('Crop').selectOption('square');
+  await page.getByLabel('Image link').fill('/library/');
+  await expect(block.locator('a')).toHaveAttribute('href', '/library/');
+  await expect(block.locator('img')).toHaveAttribute('alt', 'A green leaf');
+  await expect(block.locator('img')).toHaveCSS('object-fit', 'cover');
+  await page.getByTestId('inspector-collapse').click();
+  await block.locator('img').click({ button: 'right' });
+  await action(page, 'Remove image').click();
+  await expect(block.locator('img')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(block.locator('img')).toHaveAttribute('alt', 'A green leaf');
+});
+
+test('button label and nested card text stay scoped to the clicked field', async ({ page }) => {
+  const button = canvas(page).locator('.component-hero .button');
+  await button.dblclick();
+  await expect(button).toHaveAttribute('contenteditable', 'plaintext-only');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('Explore');
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveText('Explore');
+  await page.getByTestId('left-expand').click();
+  await page.getByTestId('section-1').click();
+  await page.getByTestId('insert').click();
+  await page.getByTestId('add-cardGrid').click();
+  const cards = canvas(page).locator('.card-grid .card');
+  await cards.nth(1).locator('h3').dblclick();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('Edited card');
+  await page.keyboard.press('Enter');
+  await expect(cards.nth(1).locator('h3')).toHaveText('Edited card');
+  await expect(cards.first().locator('h3')).toHaveText('First card');
+  await expect(button).toHaveText('Explore');
+});

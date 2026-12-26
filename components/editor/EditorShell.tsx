@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import demoRaw from '@/examples/project/rhizomaybor.project.json';
 import { siteProjectSchema, type SiteProject } from '@/lib/project/schema';
-import { createEditorState, editorReducer, isDirty, projectFingerprint, moveComponent, moveSection, moveCard, updateComponentProperty, updateComponentSettings, updateSection, updatePage, updateTheme, updateContentDocument, removeComponent, removeSection, addComponent, addContentDocument, type ThemePatch } from '@/lib/project/editor-state';
+import { hasRoom, createPage, cloneComponent, createEditorState, editorReducer, isDirty, projectFingerprint, moveComponent, moveSection, moveCard, updateComponentProperty, updateComponentSettings, updateSection, updatePage, updateTheme, updateContentDocument, removeComponent, removeSection, addComponent, addContentDocument, type ThemePatch } from '@/lib/project/editor-state';
 import { generateId, COMPONENT_BY_TYPE, createSection } from '@/lib/project/registry';
 import { importProjectJson, serializeProject, downloadText } from '@/lib/project/project-io';
 import { RecoverySession, recoveryCopies, type Snapshot } from '@/lib/project/recovery-db';
@@ -13,7 +13,11 @@ import { analyzeHtml } from '@/lib/project/html-policy';
 import { createExportPlan } from '@/lib/project/export';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
 import { chooseDesktopDirectory, isDesktopRuntime, loadDesktopProject, resolveDesktopRoot, saveDesktopProject, writeDesktopFiles } from '@/lib/desktop';
-import { LeftPanel } from './LeftPanel';
+import { StructurePanel } from './StructurePanel';
+import { ActionMenu, Inserter, type Action, type Position } from './Actions';
+import { inlineField } from './inline';
+import type { Point, CanvasHandle } from './PreviewFrame';
+import type { Inspect } from './Inspector';
 import { Inspector } from './Inspector';
 import { PreviewFrame } from './PreviewFrame';
 import { ContentEditor } from './ContentEditor';
@@ -49,8 +53,12 @@ function IconButton({ label, testId, pressed, onClick, disabled, children }: { l
 export function EditorShell() {
   const [state, dispatch] = useReducer(editorReducer, DEMO_PROJECT, createEditorState);
   const [pageId, setPageId] = useState(DEMO_PROJECT.pages[0].id);
-  const [selection, setSelection] = useState<EditorSelection>({ kind: 'component', pageId: DEMO_PROJECT.pages[0].id, sectionId: DEMO_PROJECT.pages[0].sections[0].id, componentId: DEMO_PROJECT.pages[0].sections[0].components[0].id });
-  const [device, setDevice] = useState<PreviewDevice>('desktop');
+  const [selection, setSelection] = useState<EditorSelection>({ kind: 'page', pageId });
+  const [device, setDevice] = useState<PreviewDevice>('fit');
+  const [panel, setPanel] = useState<{ kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'context' | 'project'; point: Point } | null>(null);
+  const [sourceMode, setSourceMode] = useState(false);
+  const canvas = useRef<CanvasHandle>(null);
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const [contentTarget, setContentTarget] = useState<ContentTarget | null>(null);
   const [session] = useState(() => new RecoverySession());
@@ -64,14 +72,10 @@ export function EditorShell() {
   const [editorTheme, setEditorTheme] = useState<'light' | 'dark'>(() => {
     try { return window.localStorage.getItem(EDITOR_THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
   });
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [inspectorPinned, setInspectorPinned] = useState(false);
-  const [inspectorDismissed, setInspectorDismissed] = useState(false);
   const [autosave, setAutosave] = useState<{ project: SiteProject; time: string } | null>(null);
   const [desktopRoot, setDesktopRoot] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const dirty = isDirty(state);
-  const inspectorVisible = (selection.kind !== 'none' && !inspectorDismissed) || inspectorPinned;
   const autosavedAt = autosave?.project === state.project ? autosave.time : null;
   const imageDocument = contentTarget?.kind === 'document'
     ? state.project.contentDocuments.find((document) => document.id === contentTarget.documentId)
@@ -99,10 +103,8 @@ export function EditorShell() {
     try { window.localStorage.setItem(EDITOR_THEME_KEY, editorTheme); } catch { /* preference is optional */ }
   }, [editorTheme]);
 
-  useEffect(() => { setInspectorDismissed(false); }, [selection]);
-
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.tone === 'error') return;
     const timeout = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(timeout);
   }, [toast]);
@@ -160,36 +162,6 @@ export function EditorShell() {
     }
   }, [desktopRoot, notify, rememberRoot, state.project]);
 
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod) {
-        if (event.key.toLowerCase() === 'z') {
-          event.preventDefault();
-          dispatch({ type: event.shiftKey ? 'redo' : 'undo' });
-        } else if (event.key.toLowerCase() === 'y') {
-          event.preventDefault();
-          dispatch({ type: 'redo' });
-        } else if (event.key.toLowerCase() === 's') {
-          event.preventDefault();
-          void save();
-        }
-        return;
-      }
-      if (event.altKey || event.key === ']' || event.key === '[') {
-        const field = (event.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"], .marktext-editor');
-        if (field) return;
-      }
-      if (event.key === '[') setLeftOpen((open) => !open);
-      if (event.key === ']') {
-        if (inspectorVisible) { setInspectorDismissed(true); setInspectorPinned(false); }
-        else { setInspectorPinned(true); setInspectorDismissed(false); }
-      }
-    };
-    window.addEventListener('keydown', keydown);
-    return () => window.removeEventListener('keydown', keydown);
-  }, [save, inspectorVisible]);
-
   const importFile = async (file: File) => {
     try {
       let text: string;
@@ -229,15 +201,15 @@ export function EditorShell() {
     }
   };
 
-  const addComponentToSection = (sectionId: string, type: string) => {
+  const addComponentToSection = (sectionId: string, type: string, index?: number) => {
     const page = state.project.pages.find((item) => item.id === pageId);
     const section = page?.sections.find((item) => item.id === sectionId);
     const definition = COMPONENT_BY_TYPE.get(type);
-    if (!section || !definition?.allowedLayouts.includes(section.layout)) {
+    if (!section || !hasRoom(section) || !definition?.allowedLayouts.includes(section.layout)) {
       notify('That component is not allowed in the current layout.', 'error');
       return;
     }
-    const result = addComponent(state.project, pageId, sectionId, type);
+    const result = addComponent(state.project, pageId, sectionId, type, index);
     if (!result.componentId) return;
     replaceWithHistory(result.project, `added ${type}`);
     setSelection({ kind: 'component', pageId, sectionId, componentId: result.componentId });
@@ -251,7 +223,7 @@ export function EditorShell() {
     setSelection({ kind: 'section', pageId, sectionId: section.id });
   };
 
-  const importAssets = async (files: FileList) => {
+  const importAssets = async (files: FileList | File[], target?: Extract<EditorSelection, { kind: 'component' }>) => {
     try {
       const newAssets = await Promise.all(Array.from(files).map(async (file) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -260,7 +232,7 @@ export function EditorShell() {
         const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
         return {
           id: generateId('asset'),
-          path: safeName,
+          path: generateId('asset') + '-' + safeName.slice(-220),
           name: file.name,
           mediaType: file.type || 'application/octet-stream',
           status: 'draft' as const,
@@ -268,7 +240,10 @@ export function EditorShell() {
           dataBase64: btoa(binary),
         };
       }));
-      replaceWithHistory({ ...state.project, assets: [...state.project.assets, ...newAssets] }, `imported ${newAssets.length} asset(s)`);
+      dispatch({ type: 'update-project', label: 'imported assets', updater: current => {
+        const next = { ...current, assets: [...current.assets, ...newAssets] };
+        return target ? updateComponentProperty(next, target.pageId, target.sectionId, target.componentId, 'assetId', newAssets[0].id) : next;
+      } });
       notify(`Imported ${newAssets.length} local asset(s) as drafts`);
     } catch (caught) {
       notify(caught instanceof Error ? caught.message : String(caught), 'error');
@@ -278,14 +253,14 @@ export function EditorShell() {
   const openDocument = (documentId: string) => {
     const document = state.project.contentDocuments.find((item) => item.id === documentId);
     if (!document) return;
-    setSelection({ kind: 'document', documentId });
     setContentTarget({ kind: 'document', documentId, title: document.title, format: document.format, initialValue: document.body });
   };
 
   const addDocument = () => {
     const result = addContentDocument(state.project, 'Untitled document');
     replaceWithHistory(result.project, 'added content document');
-    openDocument(result.documentId);
+    const doc = result.project.contentDocuments.at(-1)!;
+    setContentTarget({ kind: 'document', documentId: doc.id, title: doc.title, initialValue: doc.body, format: doc.format });
   };
 
   const openComponentContent = (target: { kind: 'component'; sectionId: string; componentId: string } | { kind: 'document'; documentId: string }) => {
@@ -302,7 +277,8 @@ export function EditorShell() {
       openDocument(linkedId);
       return;
     }
-    const propertyKey = component.type === 'hero' ? 'description' : 'body';
+    const propertyKey = COMPONENT_BY_TYPE.get(component.type)?.properties.find(p => p.type === 'rich-text')?.key;
+    if (!propertyKey) return;
     const format = component.type === 'richText' ? String(component.props.format?.value ?? 'html') as 'markdown' | 'mdx' | 'html' : 'html';
     setContentTarget({
       kind: 'component',
@@ -324,13 +300,13 @@ export function EditorShell() {
       dispatch({ type: 'update-project', label: 'edited rich content', updater: (project) => updateComponentProperty(project, contentTarget.pageId, contentTarget.sectionId, contentTarget.componentId, contentTarget.propertyKey, value) });
     }
     setContentTarget(null);
+    setSourceMode(false);
     notify('Content changes applied');
   };
 
   const openPage = (nextPageId: string) => {
     setPageId(nextPageId);
-    const page = state.project.pages.find((item) => item.id === nextPageId);
-    if (page?.sections[0]) setSelection({ kind: 'section', pageId: nextPageId, sectionId: page.sections[0].id });
+    setSelection({ kind: 'page', pageId: nextPageId });
   };
 
   const buildSite = async () => {
@@ -355,48 +331,234 @@ export function EditorShell() {
     const page = state.project.pages.find((item) => item.id === pageId) ?? state.project.pages[0];
     // The preview renders every publication state so drafts stay readable while editing;
     // website export is publicOnly, so say so rather than implying the two match.
-    const withheld = state.project.pages.filter((item) => item.status !== 'published').length
+    const withheld = state.project.assets.filter(a => a.status !== 'published').length
+      + state.project.pages.flatMap(p => p.sections).filter(s => s.status !== 'published').length
+      + state.project.pages.filter((item) => item.status !== 'published').length
       + state.project.contentDocuments.filter((item) => item.status !== 'published').length;
     const html = renderHtmlShell(state.project, page, renderPage(state.project, page, { sanitize: sanitizeBrowserHtml, publicOnly: false, editable: false }));
     const blob = new Blob([html], { type: 'text/html' });
-    window.open(URL.createObjectURL(blob), '_blank', 'noopener,noreferrer');
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     notify(withheld ? `Preview shows all ${withheld} draft/private record(s); website export publishes only "Published" ones.` : 'Preview matches the website export.');
   };
 
+const project = state.project;
+  const page = project.pages.find(p => p.id === pageId) ?? project.pages[0];
+  const pageTarget = { kind: 'page', pageId: page.id } as const;
+  const close = () => { setPanel(null); setMenu(null); };
+  const inspect = (target: EditorSelection, tab: Inspect['tab'] = 'content', field?: string) => {
+    setSelection(target);
+    setPanel({ kind: 'inspect', initial: { tab, field } });
+  };
+  const select = (target: EditorSelection) => {
+    setMenu(null);
+    setSelection(target);
+    if (panel?.kind !== 'tree') setPanel(null);
+  };
+
+  useEffect(() => {
+    // Undo, recovery and imports can invalidate a page or nested selection.
+    if (page.id !== pageId) { setPageId(page.id); setSelection({ kind: 'page', pageId: page.id }); return; }
+    if ('sectionId' in selection) {
+      const section = page.sections.find(s => s.id === selection.sectionId);
+      if (!section || (selection.kind === 'component' && !section.components.some(c => c.id === selection.componentId))) {
+        setSelection({ kind: 'page', pageId });
+      }
+    }
+  }, [page, pageId, selection]);
+
+  const insert = (target: EditorSelection, before = false) => {
+    const section = ('sectionId' in target && page.sections.find(s => s.id === target.sectionId && hasRoom(s))) || page.sections.find(hasRoom);
+    if (!section) {
+      setPanel({ kind: 'tree' });
+      notify('Add a section to make room for components.');
+      return;
+    }
+    const i = target.kind === 'component' ? section.components.findIndex(c => c.id === target.componentId) : -1;
+    setPanel({ kind: 'insert', position: { sectionId: section.id, index: i < 0 ? section.components.length : i + Number(!before) } });
+  };
+
+  function actions(target: EditorSelection) {
+    const commands: Record<string, Action> = {};
+    function add(id: string, label: string, run: () => void, danger = false) {
+      commands[id] = { label, run, danger };
+    }
+    function newPage(copy: boolean) {
+      const next = createPage(project, copy ? page : undefined);
+      replaceWithHistory({ ...project, pages: [...project.pages, next] }, 'created page');
+      setPageId(next.id);
+      inspect({ kind: 'page', pageId: next.id });
+    }
+    add('newPage', 'New page', () => newPage(false));
+    add('copyPage', 'Duplicate page', () => newPage(true));
+    if (project.pages.length > 1) add('deletePage', 'Delete page', () => {
+      if (!window.confirm('Delete ' + page.title + '? Linked navigation entries will also be removed. Other links may need updating.')) return;
+      const pages = project.pages.filter(p => p.id !== page.id);
+      const items = project.navigation.items.filter(item => item.pageId !== page.id);
+      replaceWithHistory({ ...project, pages, navigation: { ...project.navigation, items } }, 'deleted page');
+      openPage(pages[0].id);
+    }, true);
+    add('undo', 'Undo', () => dispatch({ type: 'undo' }));
+    add('redo', 'Redo', () => dispatch({ type: 'redo' }));
+    add('save', 'Save', () => void save());
+    add('import', 'Import', () => importInput.current?.click());
+    if (isDesktopRuntime()) {
+      add('folder', 'Open folder', () => void openDesktop());
+      add('build', 'Build', () => void buildSite());
+    }
+    add('info', 'Guide & version', () => { close(); setShowInfo(true); });
+    add('export', 'Export', () => { close(); setShowExport(true); });
+    add('preview', 'Preview', openStandalonePreview);
+    add('tree', 'Page structure', () => setPanel({ kind: 'tree' }));
+    add('page', 'Page settings', () => inspect(pageTarget));
+    add('theme', 'Site theme', () => inspect(pageTarget, 'theme'));
+    add('insert', 'Insert component', () => insert(target));
+    add('properties', 'Properties', () => inspect(target.kind === 'document' ? pageTarget : target));
+    const section = 'sectionId' in target ? page.sections.find(s => s.id === target.sectionId) : undefined;
+    if (section) {
+      add('layout', 'Layout & style', () => inspect(target, 'layout'));
+      const si = page.sections.indexOf(section);
+      const c = target.kind === 'component' ? section.components.find(c => c.id === target.componentId) : undefined;
+      const i = c ? section.components.indexOf(c) : si;
+      const move = (to: number) => {
+        replaceWithHistory(c ? moveComponent(project, pageId, section.id, i, to) : moveSection(project, pageId, i, to), 'moved block');
+        setSelection(target);
+      };
+      if (i > 0) add('up', 'Move up', () => move(i - 1));
+      if (i + 1 < (c ? section.components : page.sections).length) add('down', 'Move down', () => move(i + 1));
+      if (target.kind === 'section') add('delete', 'Delete section', () => {
+        replaceWithHistory(removeSection(project, pageId, section.id), 'removed section');
+        select(pageTarget);
+      }, true);
+      if (c && target.kind === 'component') {
+        const field = inlineField(project, c, target);
+        if (field) {
+          add('edit', 'Edit in place', () => canvas.current?.edit(target));
+          if (field.rich) add('format', 'Format & link', () => canvas.current?.edit(target, true));
+        }
+        if (COMPONENT_BY_TYPE.get(c.type)?.properties.some(p => p.type === 'rich-text')) {
+          add('content', 'Edit content', () => openComponentContent(target));
+          add('source', 'Edit source', () => { setSourceMode(true); openComponentContent(target); });
+        }
+        if (c.type === 'button' || c.type === 'hero') {
+          add('link', 'Edit link', () => inspect(target, 'content', c.type === 'hero' ? 'ctaHref' : 'href'));
+        }
+        if (c.type === 'heading') {
+          for (const level of ['2', '3', '4']) if (c.props.level.value !== level) {
+            add('h' + level, 'Heading ' + level, () => changeProperty(section.id, c.id, 'level', level));
+          }
+        }
+        if (c.type === 'image') {
+          add('replace', 'Replace image', () => inspect(target, 'content', 'assetId'));
+          add('size', 'Size & crop', () => inspect(target, 'content', 'size'));
+          add('alt', 'Alt text', () => inspect(target, 'content', 'alt'));
+          add('link', 'Image link', () => inspect(target, 'content', 'imageLink'));
+          if (c.props.src.value || c.props.assetId.value) add('detach', 'Remove image', () => {
+            dispatch({ type: 'update-project', label: 'detached image', updater: p =>
+              updateComponentProperty(updateComponentProperty(p, pageId, section.id, c.id, 'assetId', ''), pageId, section.id, c.id, 'src', '') });
+          });
+        }
+        if (hasRoom(section)) {
+          add('before', 'Insert before', () => insert(target, true));
+          add('after', 'Insert after', () => insert(target));
+          add('copy', 'Duplicate', () => {
+            const clone = cloneComponent(c);
+            const components = [...section.components];
+            components.splice(i + 1, 0, clone);
+            replaceWithHistory(updateSection(project, pageId, section.id, { components }), 'duplicated component');
+            select({ ...target, componentId: clone.id });
+          });
+        }
+        add('delete', 'Delete component', () => {
+          replaceWithHistory(removeComponent(project, pageId, section.id, c.id), 'removed component');
+          select({ kind: 'section', pageId, sectionId: section.id });
+        }, true);
+      }
+    }
+    return commands;
+  }
+  function changeProperty(sectionId: string, componentId: string, key: string, value: unknown) {
+    dispatch({ type: 'update-project', label: 'updated ' + key, updater: p => updateComponentProperty(p, pageId, sectionId, componentId, key, value) });
+  }
+  const commands = actions(selection);
+  const run = (id: string, target = selection) => (target === selection ? commands : actions(target))[id]?.run();
+  const context = (target: EditorSelection, point: Point) => {
+    setPanel(null);
+    setSelection(target);
+    setMenu({ point, kind: 'context' });
+  };
+  const activate = (target: EditorSelection) => {
+    const available = actions(target);
+    (available.edit ?? available.replace ?? available.content ?? available.properties).run();
+  };
+  const menuIds = menu?.kind === 'project' ? ['save', 'import', 'folder', 'build', 'info']
+    : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','before','after','copy','up','down','delete']
+    : selection.kind === 'navigation' ? ['properties', 'tree', 'preview']
+    : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
+
+  const keydown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || showExport || showInfo || contentTarget) return;
+    if (event.key === 'Escape') { close(); document.querySelector<HTMLIFrameElement>('[data-testid="site-preview"]')?.focus(); return; }
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    const field = (event.target as HTMLElement)?.closest?.('textarea,input,select,[contenteditable]');
+    if (field && !(mod && key === 's')) return;
+    if (event.shiftKey && key === 'f10') {
+      event.preventDefault();
+      context(selection, { x: innerWidth / 2, y: innerHeight / 2 });
+      return;
+    }
+    if (menu) return;
+    const id = mod ? ({ s: 'save', z: event.shiftKey ? 'redo' : 'undo', y: 'redo' }[key])
+      : ({ '[': 'tree', ']': 'properties', '/': 'insert', '?': 'info' }[key]);
+    if (id && !event.altKey) {
+      event.preventDefault();
+      if ((id === 'tree' && panel?.kind === 'tree') || (id === 'properties' && panel?.kind === 'inspect')) close();
+      else run(id);
+    }
+  };
+  useEffect(() => {
+    const dismiss = (e: PointerEvent) => {
+      if (!(e.target as Element).closest('[role=menu], [data-testid=project-menu]')) setMenu(null);
+    };
+    window.addEventListener('keydown', keydown);
+    window.addEventListener('pointerdown', dismiss);
+    return () => { window.removeEventListener('keydown', keydown); window.removeEventListener('pointerdown', dismiss); };
+  });
+
   return (
     <div className={cn('editor-scope relative flex h-screen flex-col overflow-hidden bg-bg text-ink', editorTheme === 'dark' && 'is-dark')} style={{ height: '100dvh' }}>
-      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b border-line/70 bg-surface px-3 py-1">
-        <IconButton label={leftOpen ? 'Hide navigation' : 'Show navigation'} pressed={leftOpen} onClick={() => setLeftOpen((open) => !open)}>
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" /><path d="M6.25 2.75v10.5" /></svg>
-        </IconButton>
-        <span className="ml-1 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-accent-soft font-display text-base text-accent" aria-hidden="true">R</span>
-        <div className="ml-1 flex min-w-0 items-baseline gap-2">
-          <p className="truncate text-sm font-semibold text-ink" title={state.project.name}>{state.project.name}</p>
-          <p className="hidden shrink-0 items-center gap-1.5 text-[11px] text-muted md:flex">
-            <span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-500' : 'bg-emerald-600/70')} aria-hidden="true" />
-            <span>{dirty ? 'Unsaved changes' : 'Saved'}{autosavedAt ? ` · autosaved ${autosavedAt}` : ''}</span>
-          </p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-0.5">
-          <IconButton label="Undo (Ctrl+Z)" onClick={() => dispatch({ type: 'undo' })} disabled={state.past.length === 0}>
+<header className="flex shrink-0 flex-wrap items-center gap-1 bg-surface px-2 py-1.5 md:px-4">
+        <button data-testid="project-menu" aria-haspopup="menu" className="ed-btn min-w-0 max-w-[48vw] font-semibold text-ink md:max-w-[25vw]"
+          onClick={e => { const rect = e.currentTarget.getBoundingClientRect(); setPanel(null); setMenu(menu ? null : { kind: 'project', point: { x: rect.left, y: rect.bottom + 4 } }); }}>
+          <span className="truncate">{project.name}</span>⌄
+        </button>
+        <button data-testid="save-project" title="Save (Ctrl+S)" aria-label="Save" onClick={() => run('save')} className="ed-btn px-1 text-xs">
+          <span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-500' : 'bg-emerald-600/70')} />
+          {dirty ? (autosavedAt ? 'Unsaved · autosaved ' + autosavedAt : 'Unsaved') : 'Saved'}
+        </button>
+        <button data-testid="left-expand" className="ed-btn ml-auto min-w-0 max-w-[38vw] md:max-w-[18vw]" aria-expanded={panel?.kind === 'tree'}
+          onClick={() => panel?.kind === 'tree' ? close() : run('tree')}>
+          <span className="truncate">{page.title || page.slug}</span>⌄
+        </button>
+        <div className="ml-auto flex items-center gap-0.5">
+          <IconButton label="Undo (Ctrl+Z)" onClick={() => run('undo')} disabled={state.past.length === 0}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M6.5 3.5 3 6.75 6.5 10" /><path d="M3 6.75h6.75a3.25 3.25 0 0 1 0 6.5H7.25" /></svg>
           </IconButton>
-          <IconButton label="Redo (Ctrl+Shift+Z)" onClick={() => dispatch({ type: 'redo' })} disabled={state.future.length === 0}>
+          <IconButton label="Redo (Ctrl+Shift+Z)" onClick={() => run('redo')} disabled={state.future.length === 0}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M9.5 3.5 13 6.75 9.5 10" /><path d="M13 6.75H6.25a3.25 3.25 0 0 0 0 6.5h2.5" /></svg>
           </IconButton>
           <span className="mx-1.5 h-5 w-px bg-line/70" aria-hidden="true" />
-          <button type="button" className="ed-btn" onClick={() => isDesktopRuntime() ? void openDesktop() : importInput.current?.click()}>{isDesktopRuntime() ? 'Open folder' : 'Import'}</button>
-          <button type="button" data-testid="save-project" className={cn('ed-btn', dirty && 'font-medium text-ink')} onClick={() => void save()}>Save</button>
-          <button type="button" className="ed-btn" onClick={openStandalonePreview}>Preview</button>
-          {isDesktopRuntime() && <button type="button" className="ed-btn" onClick={() => void buildSite()}>Build</button>}
-          <button type="button" data-testid="open-export" className="ed-btn-primary ml-1" onClick={() => setShowExport(true)}>Export</button>
+          <button className="ed-btn" onClick={() => run('preview')}>Preview</button>
+          <button type="button" data-testid="open-export" className="ed-btn-primary ml-1" onClick={() => run('export')}>Export</button>
           <span className="mx-1.5 h-5 w-px bg-line/70" aria-hidden="true" />
           <IconButton label={editorTheme === 'light' ? 'Switch to dark appearance' : 'Switch to light appearance'} testId="editor-theme" onClick={() => setEditorTheme((theme) => (theme === 'light' ? 'dark' : 'light'))}>
             {editorTheme === 'light'
               ? <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M13.25 9.5A5.75 5.75 0 0 1 6.5 2.75 5.75 5.75 0 1 0 13.25 9.5Z" /></svg>
               : <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.7M8 12.8v1.7M1.5 8h1.7M12.8 8h1.7M3.4 3.4l1.2 1.2M11.4 11.4l1.2 1.2M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2" /></svg>}
           </IconButton>
-          <IconButton label="About this editor" testId="editor-info" pressed={showInfo} onClick={() => setShowInfo((open) => !open)}>
+          <IconButton label="About this editor" testId="editor-info" pressed={showInfo} onClick={() => showInfo ? setShowInfo(false) : run('info')}>
             <span className="grid h-[17px] w-[17px] place-items-center rounded-full border border-current font-display text-[11px] leading-none" aria-hidden="true">i</span>
           </IconButton>
         </div>
@@ -404,22 +566,36 @@ export function EditorShell() {
       </header>
 
       <div className="relative flex min-h-0 flex-1">
-        {leftOpen && <>
-          <div className="absolute inset-0 z-30 bg-[#293c35]/30 lg:hidden" onClick={() => setLeftOpen(false)} aria-hidden="true" />
-          <LeftPanel project={state.project} pageId={pageId} selection={selection} onPage={openPage} onSelect={setSelection} onAddComponent={addComponentToSection} onAddSection={addSectionToPage} onOpenDocument={openDocument} onAddDocument={addDocument} onImportAssets={(files) => void importAssets(files)} onMessage={notify} onCollapse={() => setLeftOpen(false)} />
-        </>}
-        {!leftOpen && <button type="button" data-testid="left-expand" onClick={() => setLeftOpen(true)} className="ed-btn absolute left-3 top-3 z-20 border border-line/70 bg-surface shadow-sm">Pages</button>}
-        <main className="min-w-0 flex-1"><PreviewFrame project={state.project} pageId={pageId} device={device} onDevice={setDevice} selection={selection} onSelect={setSelection} onReorderComponent={(sectionId, fromIndex, toIndex) => replaceWithHistory(moveComponent(state.project, pageId, sectionId, fromIndex, toIndex), 'reordered components')} onReorderSection={(fromIndex, toIndex) => replaceWithHistory(moveSection(state.project, pageId, fromIndex, toIndex), 'reordered sections')} onReorderCard={(sectionId, componentId, fromIndex, toIndex) => replaceWithHistory(moveCard(state.project, pageId, sectionId, componentId, fromIndex, toIndex), 'reordered cards')} onMessage={notify} /></main>
-        {inspectorVisible
-          ? <Inspector project={state.project} baseline={state.baseline} selection={selection} onSelect={setSelection} onComponentProperty={(sectionId, componentId, key, value) => dispatch({ type: 'update-project', label: `updated ${key}`, updater: (project) => updateComponentProperty(project, pageId, sectionId, componentId, key, value) })} onComponentSettings={(sectionId, componentId, patch) => dispatch({ type: 'update-project', label: 'updated component settings', updater: (project) => updateComponentSettings(project, pageId, sectionId, componentId, patch) })} onSection={(sectionId, patch) => dispatch({ type: 'update-project', label: 'updated section', updater: (project) => updateSection(project, pageId, sectionId, patch) })} onPage={(id, patch) => dispatch({ type: 'update-project', label: 'updated page', updater: (project) => updatePage(project, id, patch) })} onNavigation={(id, patch) => dispatch({ type: 'update-project', label: 'updated navigation', updater: (project) => ({ ...project, navigation: { ...project.navigation, items: project.navigation.items.map((item) => item.id === id ? { ...item, ...patch } : item) } }) })} onTheme={(patch: ThemePatch) => dispatch({ type: 'update-project', label: 'updated theme', updater: (project) => updateTheme(project, patch) })} onDeleteComponent={(sectionId, componentId) => { replaceWithHistory(removeComponent(state.project, pageId, sectionId, componentId), 'removed component'); setSelection({ kind: 'section', pageId, sectionId }); }} onDeleteSection={(sectionId) => { replaceWithHistory(removeSection(state.project, pageId, sectionId), 'removed section'); setSelection({ kind: 'page', pageId }); }} onOpenContent={openComponentContent} onCollapse={() => { setInspectorDismissed(true); setInspectorPinned(false); }} />
-          : <button type="button" data-testid="inspector-expand" onClick={() => { setInspectorPinned(true); setInspectorDismissed(false); }} className="ed-btn absolute right-3 top-3 z-20 border border-line/70 bg-surface shadow-sm">Inspector</button>}
+{menu && <ActionMenu items={menuIds.map(id => commands[id]).filter(Boolean)} point={menu.point} close={() => setMenu(null)} />}
+        {panel?.kind === 'tree' && <StructurePanel project={project} pageId={page.id} selection={selection} onPage={openPage}
+          onSelect={target => { setSelection(target); canvas.current?.reveal(target); }} run={run}
+          onAddSection={addSectionToPage} onOpenDocument={openDocument} onAddDocument={addDocument}
+          onImportAssets={files => void importAssets(files)} onAsset={(id, status) => replaceWithHistory({
+            ...project, assets: project.assets.map(a => a.id === id ? { ...a, status } : a),
+          }, 'changed asset visibility')} onCollapse={close} />}
+        {panel?.kind === 'insert' && <Inserter page={page} position={panel.position} close={close}
+          add={(type, at) => { addComponentToSection(at.sectionId, type, at.index); close(); }} />}
+        <main className="min-w-0 flex-1">
+          <PreviewFrame handle={canvas} project={project} pageId={page.id} device={device} onDevice={setDevice}
+            selection={selection} onSelect={select} onContext={context} onKey={keydown} onActivate={activate}
+            onInput={(group, updater) => dispatch({ type: 'update-project', group, updater, label: 'edited in place' })}
+            onInsert={insert} onInspect={() => run('properties')}
+            onReorderComponent={(id, from, to) => replaceWithHistory(moveComponent(project, page.id, id, from, to), 'reordered components')}
+            onReorderSection={(from, to) => replaceWithHistory(moveSection(project, page.id, from, to), 'reordered sections')}
+            onReorderCard={(id, component, from, to) => replaceWithHistory(moveCard(project, page.id, id, component, from, to), 'reordered cards')}
+            onMessage={notify} />
+        </main>
+        {panel?.kind === 'inspect' && <Inspector key={selection.kind + panel.initial.tab} initial={panel.initial}
+          project={project} baseline={state.baseline} selection={selection} onSelect={setSelection} onComponentProperty={changeProperty}
+          onImage={file => { if (selection.kind === 'component' && file.type.startsWith('image/')) void importAssets([file], selection); }}
+          onComponentSettings={(sectionId, componentId, patch) => dispatch({ type: 'update-project', label: 'updated component settings', updater: (project) => updateComponentSettings(project, pageId, sectionId, componentId, patch) })} onSection={(sectionId, patch) => dispatch({ type: 'update-project', label: 'updated section', updater: (project) => updateSection(project, pageId, sectionId, patch) })} onPage={(id, patch) => dispatch({ type: 'update-project', label: 'updated page', updater: (project) => updatePage(project, id, patch) })} onNavigation={(id, patch) => dispatch({ type: 'update-project', label: 'updated navigation', updater: (project) => ({ ...project, navigation: { ...project.navigation, items: project.navigation.items.map((item) => item.id === id ? { ...item, ...patch } : item) } }) })} onTheme={(patch: ThemePatch) => dispatch({ type: 'update-project', label: 'updated theme', updater: (project) => updateTheme(project, patch) })} onDeleteComponent={() => run('delete')} onDeleteSection={() => run('delete')} onOpenContent={openComponentContent} onCollapse={close} />}
         {recovery && <div className="ed-enter absolute inset-x-4 top-3 z-[80] mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line border-l-4 border-l-amber-500 bg-surface px-4 py-3 shadow-[0_9px_32px_rgba(37,59,50,0.15)]"><div className="min-w-0 flex-1 basis-64"><p className="text-sm text-ink">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ed-btn-primary" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="ed-btn border border-line/70" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
       </div>
 
-      {contentTarget && <ContentEditor title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => setContentTarget(null)} />}
+      {contentTarget && <ContentEditor source={sourceMode} title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => { setContentTarget(null); setSourceMode(false); }} />}
       {showExport && <ExportDialog project={state.project} desktopRoot={desktopRoot} onRememberRoot={rememberRoot} onClose={() => setShowExport(false)} onExported={notify} />}
       {showInfo && <EditorInfoPanel project={state.project} onClose={() => setShowInfo(false)} />}
-      {toast && <div className={cn('ed-enter fixed bottom-5 left-1/2 z-[120] max-w-[min(92vw,560px)] -translate-x-1/2 rounded-lg px-4 py-2 text-xs leading-relaxed shadow-lg', toast.tone === 'error' ? 'border border-danger/40 bg-surface text-danger' : 'bg-[#263d37] text-white')}>{toast.message}</div>}
+      {toast && <div className={cn('ed-enter fixed bottom-20 left-1/2 z-[120] max-w-[min(92vw,560px)] -translate-x-1/2 rounded-lg px-4 py-2 text-xs leading-relaxed shadow-lg', toast.tone === 'error' ? 'border border-danger/40 bg-surface text-danger' : 'bg-[#263d37] text-white')} role={toast.tone === 'error' ? 'alert' : 'status'}>{toast.message} {toast.tone === 'error' && <button aria-label="Dismiss" onClick={() => setToast(null)}>×</button>}</div>}
     </div>
   );
 }

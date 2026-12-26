@@ -52,6 +52,8 @@ Unknown fields are retained through open object schemas. This prevents a newer p
 - content-document updates;
 - undo, redo and saved baselines.
 
+The Immediacy shell resolves commands from the current project, selection and registry. Menu items, toolbar buttons, structure rows and keyboard shortcuts use those commands. The current field and card index are transient selection data. Page and component copies receive new structural IDs. Image width, crop and link use optional component settings. No project migration is needed.
+
 The React reducer owns the current `SiteProject`, history, baseline and dirty comparison. The editor keeps [recovery copies](STORAGE.md) in IndexedDB, keyed by project ID and guarded by revisions.
 
 ### 4. Rendering
@@ -61,6 +63,8 @@ The React reducer owns the current `SiteProject`, history, baseline and dirty co
 - editor preview;
 - standalone website generation;
 - publishable archive generation.
+
+During inline edits the frame keeps its current document. Native composition and selection stay in the browser. Each committed input updates a typed model field and shares one history group until editing ends. Only HTML that survives the existing sanitizer can be edited inline. Source-sensitive content stays in the advanced editor. The editable shell alone adds selection CSS and drag targets.
 
 The preview runs inside an iframe with `sandbox="allow-same-origin"`. Parent-side event delegation attaches selection and drag-and-drop behavior without enabling scripts inside the frame.
 

@@ -154,10 +154,12 @@ test('create, edit HTML, change layout, drag, undo, save, export 7z, rebuild and
   await expect(frame.locator('h1').first()).toBeVisible();
 
   await frame.locator('h1').first().click();
+  await page.getByTestId('inspector-expand').click();
   const editedTitle = `Garden title ${Date.now()}`;
   await page.getByLabel('Title').fill(editedTitle);
   await expect(frame.locator('h1').first()).toHaveText(editedTitle);
 
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-about-profile').click();
   await page.getByTestId('content-mode-source').click();
@@ -171,9 +173,11 @@ test('create, edit HTML, change layout, drag, undo, save, export 7z, rebuild and
   await page.getByTestId('left-pages-tab').click();
   await page.getByTestId('page-page-home').click();
   await frame.locator('h1').first().click();
+  await page.getByTestId('inspector-expand').click();
   await page.getByTestId('inspector-layout').click();
   await page.getByTestId('section-layout').selectOption('stack');
 
+  await page.getByTestId('insert').click();
   await page.getByTestId('add-callout').click();
   const firstSection = frame.locator('[data-editor-kind="section"]').first();
   await expect(firstSection.locator('.component')).toHaveCount(2);
@@ -246,6 +250,8 @@ test('create, edit HTML, change layout, drag, undo, save, export 7z, rebuild and
   execFileSync(find7z(), ['x', websiteArchivePath, `-o${websiteExtraction}`, '-y'], { stdio: 'pipe' });
   expect(fs.existsSync(path.join(websiteExtraction, 'index.html'))).toBe(true);
   const websiteText = fs.readFileSync(path.join(websiteExtraction, 'index.html'), 'utf8');
+  expect(websiteText).toContain(editedTitle);
+  expect(websiteText).not.toMatch(/data-editor-|data-card-index|rhizomaybor-editor-active|contenteditable/i);
   expect(websiteText).not.toContain('EXAMPLE_DRAFT_MUST_NOT_PUBLISH_9f21');
   expect(websiteText).not.toContain('EXAMPLE_PRIVATE_MUST_NOT_PUBLISH_2d84');
 });

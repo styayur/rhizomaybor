@@ -26,6 +26,7 @@
   const heading = () => document.querySelector('[data-testid=site-preview]')?.contentDocument?.querySelector('h1');
   async function edit(value) {
     (await wait(heading, 'preview')).click();
+    (await wait(() => document.querySelector('[data-testid=inspector-expand]'), 'properties')).click();
     const input = await wait(() => [...document.querySelectorAll('label')].find(l =>
       l.querySelector('span')?.textContent === 'Title')?.querySelector('input,textarea'), 'title field');
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, value);
@@ -78,13 +79,16 @@
         if (phase === 'recover') {
           await click('Restore');
           await wait(() => heading()?.textContent.trim() === title, 'crash recovery');
+          document.querySelector('[data-testid=project-menu]').click();
           await click('Save');
           await text('Saved project to');
+          document.querySelector('[data-testid=project-menu]').click();
           await click('Build');
           await text('website files in the selected project directory');
         }
         const project = JSON.parse(await invoke('load_project', { root: folder }));
         assert(project.id === demo.id && JSON.stringify(project).includes(title), 'formal project read');
+        document.querySelector('[data-testid=project-menu]').click();
         await click('Open folder');
         await text('Opened ' + project.name);
         await wait(() => heading()?.textContent.trim() === title, 'opened title');
