@@ -19,7 +19,6 @@ export function sanitizeServerHtml(html: string, resolveImage?: ImageResolver): 
     disallowedTagsMode: 'discard',
     enforceHtmlBoundary: true,
     transformTags: {
-      script: 'script-removed',
       img(tagName, attribs) {
         if (resolveImage && attribs.src) {
           const src = resolveImage(attribs.src);
@@ -29,9 +28,6 @@ export function sanitizeServerHtml(html: string, resolveImage?: ImageResolver): 
         }
         return { tagName, attribs };
       },
-    },
-    exclusiveFilter(frame) {
-      return frame.tag === 'script-removed';
     },
   });
 }

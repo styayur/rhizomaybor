@@ -1,3 +1,4 @@
+import { snapshot } from './fragments';
 import { createComponent, generateId } from './registry';
 import { componentSchema, type Component, type SiteProject } from './schema';
 import { assertValidProject } from './validation';
@@ -16,6 +17,8 @@ export type EditCommand =
   | ({ op: 'moveMany'; ids: string[] } & Destination)
   | { op: 'design'; ids: string[]; at: Breakpoint; patch: Partial<Record<StyleKey, string | null>> }
   | { op: 'define'; id: string; name: string }
+  | { op: 'storeFragment'; roots: Component[]; name: string; category: string }
+  | { op: 'labelFragment'; definition: string; name: string; category: string }
   | { op: 'forget'; definition: string }
   | { op: 'editDefinition'; definition: string; node: string; key: string; value: string };
 export type EditResult =
@@ -140,6 +143,23 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
         else delete node.design;
         ids.push(id);
       }
+    } else if (command.op === 'storeFragment') {
+      const root = snapshot(
+        project,
+        command.roots.map((node) => componentSchema.parse(node)),
+      );
+      const id = generateId('shared');
+      (project.sharedComponents ??= []).push({
+        id,
+        root,
+        name: command.name.trim(),
+        category: command.category.trim(),
+        version: 1,
+      });
+    } else if (command.op === 'labelFragment') {
+      const source = definition(command.definition);
+      source.name = command.name.trim();
+      source.category = command.category.trim();
     } else if (command.op === 'forget') {
       definition(command.definition);
       for (const other of project.pages)

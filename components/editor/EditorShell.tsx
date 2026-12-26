@@ -7,6 +7,7 @@ import { transact, type EditCommand } from '@/lib/project/commands';
 import { locate, parents, resolveNode } from '@/lib/project/tree';
 import type { Breakpoint } from '@/lib/project/design';
 import { MovePanel } from './DesignTools';
+import dynamic from 'next/dynamic';
 import { TemplatePicker } from './TemplatePicker';
 import { findComponent, createPage, createEditorState, editorReducer, isDirty, projectFingerprint, moveSection, moveCard, updateComponentProperty, updateComponentSettings, updateSection, updatePage, updateTheme, updateContentDocument, removeSection, addContentDocument, type ThemePatch } from '@/lib/project/editor-state';
 import { generateId, COMPONENT_BY_TYPE, createSection } from '@/lib/project/registry';
@@ -31,6 +32,7 @@ import { ExportDialog } from './ExportDialog';
 import { EditorInfoPanel } from './EditorInfoPanel';
 import { cn } from '@/lib/utils';
 
+const Library = dynamic(() => import('./Library'));
 const DEMO_PROJECT = siteProjectSchema.parse(demoRaw);
 const EDITOR_THEME_KEY = 'rhizomaybor.editor.theme';
 
@@ -59,7 +61,7 @@ export function EditorShell() {
   const [state, dispatch] = useReducer(editorReducer, DEMO_PROJECT, createEditorState);
   const [pageId, setPageId] = useState(DEMO_PROJECT.pages[0].id);
   const [at,setAt]=useState<Breakpoint>('base');
-  const [clipboard,setClipboard] = useState<{project:SiteProject; roots:import('@/lib/project/schema').Component[]}>();
+  const [clipboard,setClipboard] = useState<{session:number; roots:import('@/lib/project/schema').Component[]}>();
   const [batch,setBatch]=useState<string[]>([]);
   const [selection, focusSelection] = useState<EditorSelection>({ kind: 'page', pageId });
   const setSelection=(target:EditorSelection)=>{
@@ -67,7 +69,7 @@ export function EditorShell() {
     setBatch(previous => previous.length ? [] : previous);
   };
   const [device, setDevice] = useState<PreviewDevice>('fit');
-  const [panel, setPanel] = useState<{kind:'templates'} | {kind:'move'; id:string} | { kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
+  const [panel, setPanel] = useState<{kind:'library'} | {kind:'templates'} | {kind:'move'; id:string} | { kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
   const [menu, setMenu] = useState<{ kind: 'context' | 'project'; point: Point } | null>(null);
   const [sourceMode, setSourceMode] = useState(false);
   const canvas = useRef<CanvasHandle>(null);
@@ -198,6 +200,18 @@ export function EditorShell() {
   const importFile = async (file: File) => {
     try {
       const session = sessionId.current;
+      if (/\.(?:md|markdown|html?)$/i.test(file.name)) {
+        const {importProse}=await import('@/lib/project/portable');
+        const source=await file.text();
+        if(session!==sessionId.current)return;
+        const page=state.project.pages.find(p=>p.id===pageId)!;
+        const target=parents(page).find(p=>p.items.length<p.limit);
+        if(!target)throw Error('Add a section before importing prose.');
+        if(!window.confirm('Insert as one rich-text block at the end of '+target.label+'? Layout and linked instances cannot be restored.'))return;
+        const block=importProse(source,/\.html?$/i.test(file.name)?'html':'markdown');
+        apply({op:'paste',roots:[block],parent:target.id,index:target.items.length});
+        return;
+      }
       let text: string;
       if (/\.7z$/i.test(file.name)) {
         const { extractArchive, textFromExtracted } = await import('@/lib/project/archive');
@@ -451,6 +465,18 @@ const project = state.project;
       setPageId(next.id);
       inspect({ kind: 'page', pageId: next.id });
     }
+    async function savePage(format:'html'|'markdown'){
+      try {
+        const { exportProse }=await import('@/lib/project/portable');
+        const { text, warnings }=exportProse(project,page,format,sanitizeBrowserHtml);
+        if(window.confirm(warnings.join('\n')+'\nDownload '+format+'?')) {
+          downloadText(text, project.slug+(format==='html'?'.html':'.md'),format==='html'?'text/html':'text/markdown');
+        }
+      } catch(e) { notify(String(e),'error'); }
+    }
+    add('markdown','Export page Markdown',()=>void savePage('markdown'));
+    add('htmlPage','Export page HTML',()=>void savePage('html'));
+    add('library','Fragment library',()=>setPanel({kind:'library'}));
     add('templates','New from template',()=>setPanel({kind:'templates'}));
     add('newPage', 'New page', () => newPage(false));
     add('copyPage', 'Duplicate page', () => newPage(true));
@@ -540,10 +566,10 @@ const project = state.project;
         add('stash','Copy blocks',()=>{
           const roots = ids.map(id => locate(page,id)!);
           if (roots.some(p=>p.id!==roots[0].id)) return notify('Select siblings to copy together.','error');
-          setClipboard({ project, roots:roots.sort((a,b)=>a.index-b.index).map(p=>p.node) });
+          setClipboard({session:sessionId.current, roots:roots.sort((a,b)=>a.index-b.index).map(p=>p.node) });
           notify('Copied '+ids.length+' block(s). Select a destination and paste.');
         });
-        if (clipboard && clipboard.project.id===project.id && src) {
+        if (clipboard && clipboard.session===sessionId.current && src) {
           add('paste','Paste after',()=>apply({op:'paste',roots:clipboard.roots,parent:src.id,index:src.index+1}));
         }
       }
@@ -564,12 +590,13 @@ const project = state.project;
     const available = actions(target);
     (available.edit ?? available.replace ?? available.content ?? available.properties).run();
   };
-  const menuIds = menu?.kind === 'project' ? ['save', 'saveAs', 'import', 'templates', 'folder', 'build', 'info']
-    : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','inside','before','after','copy','stash','paste','moveTo','up','down','group','ungroup','delete']
+  const menuIds = menu?.kind === 'project' ? ['save', 'saveAs', 'import', 'templates', 'library', 'markdown', 'htmlPage', 'folder', 'build', 'info']
+    : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','inside','before','after','copy','stash','paste','library','moveTo','up','down','group','ungroup','delete']
     : selection.kind === 'navigation' ? ['properties', 'tree', 'preview']
     : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
 
   const keydown = (event: KeyboardEvent) => {
+    if (panel?.kind==='library') return;
     if (event.defaultPrevented || event.isComposing || showExport || showInfo || contentTarget) return;
     if (event.key === 'Escape') {
       close();
@@ -650,7 +677,7 @@ const project = state.project;
             <span className="grid h-[17px] w-[17px] place-items-center rounded-full border border-current font-display text-[11px] leading-none" aria-hidden="true">i</span>
           </IconButton>
         </div>
-        <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={event => { const file = event.target.files?.[0]; event.target.value=''; if (file) void importFile(file); }} />
+        <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,.md,.markdown,.html,.htm,application/json,application/x-7z-compressed" onChange={event => { const file = event.target.files?.[0]; event.target.value=''; if (file) void importFile(file); }} />
       </header>
 
       <div className="relative flex min-h-0 flex-1">
@@ -661,6 +688,7 @@ const project = state.project;
           onImportAssets={files => void importAssets(files)} onAsset={(id, status) => replaceWithHistory({
             ...project, assets: project.assets.map(a => a.id === id ? { ...a, status } : a),
           }, 'changed asset visibility')} onCollapse={close} />}
+        {panel?.kind==='library' && <Library project={project} page={page} selected={selection.kind==='component'?selected:[]} apply={apply} close={close} />}
         {panel?.kind==='templates' && <TemplatePicker close={close} choose={next=>{
           if(dirty&&!window.confirm('Start a new project? Undo can restore your previous project.'))return;
           sessionId.current++; disk.current = null;

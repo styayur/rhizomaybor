@@ -27,7 +27,9 @@ export function EditorInfoPanel({ project, onClose }: { project: SiteProject; on
     ['Diagnostics', project.pages.length + ' pages · ' + project.contentDocuments.length + ' documents · ' + project.assets.length + ' assets',
       'Schema ' + project.schemaVersion + ' · ' + report.errors.length + ' errors · ' + report.warnings.length + ' warnings',
       ...[...report.errors, ...report.warnings].map(issue => issue.path + ' — ' + issue.message)],
-    ['About', 'Rhizomaybor v' + pkg.version + ' · Assurance · MPL-2.0', 'Repository, user guide, license and changelog'],
+    ['Fragments', 'Open Fragment library from the project menu or a selection. Save siblings as a template. Insert a local copy or a linked instance. Use Properties to edit overrides or detach. Ctrl+C and Ctrl+V copy selected blocks within the project.'],
+    ['Portable pages', 'Export published content as Markdown or HTML from the project menu. Import inserts one rich-text block. Save a project to retain layout and sharing.'],
+    ['About', 'Rhizomaybor v' + pkg.version + ' · Composability · MPL-2.0', 'Repository, user guide, license and changelog'],
   ];
   useEffect(() => {
     const dialog = ref.current!;

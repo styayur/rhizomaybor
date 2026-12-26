@@ -120,3 +120,13 @@ While an archive is being written the dialog reports progress and can be cancell
 - [ and ]: collapse or restore the page tree and the inspector (ignored while typing in a field or the visual editor).
 - Preview: open a standalone browser preview of the current page.
 - Build: desktop mode writes generated site files into `dist/` beneath the selected project directory.
+
+## Fragment library
+
+Shift-click several siblings and use the project menu or Shift+F10 to open **Fragment library**. Enter a name and optional category to save a snapshot. Saving a selection leaves the originals independent. Choose a destination, then **Insert copy** for local blocks or **Insert linked** for an instance. Use Properties to override fields, edit the source, reset or detach. Source edits affect linked instances immediately except for local overrides. Removing a source detaches its copies with their current values. Undo reverses a transaction.
+
+Ctrl+C and Ctrl+V copy selected siblings after another block in this project. Drag a selection together or group it with Ctrl+G and use Alt+M to change parent. Ctrl+Shift+G ungroups. Use the context menu to delete a selection in one operation.
+
+Export fragment writes a separate JSON file. Treat it as private source. Import copies independent components with fresh IDs. Transfer projects for definitions with project-specific assets or linked documents. Collection blocks query the receiving project's content. Review links, images and publication status before sharing.
+
+**Export page Markdown** and **Export page HTML** use the current published page and exclude unpublished sections and linked material. Markdown flattens layout, tables, formulas and responsive styling. HTML retains supported styles. Keep external files with relative links. Importing Markdown or HTML inserts one rich-text block. Project JSON and editable 7z retain the component hierarchy.

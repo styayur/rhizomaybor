@@ -133,7 +133,7 @@ export type ContentDocument = z.infer<typeof contentDocumentSchema>;
 export const assetSchema = z
   .object({
     id: idSchema,
-    path: z.string().min(1).max(300).regex(/^[a-zA-Z0-9._/-]+$/),
+    path: z.string().min(1).max(300).regex(/^[\p{L}\p{M}\p{N}._/-]+$/u),
     name: z.string().min(1).max(200),
     mediaType: z.string().min(1).max(120),
     status: publicationStatusSchema,
@@ -282,7 +282,7 @@ export const siteProjectSchema = z
     navigation: navigationSchema,
     pages: z.array(pageSchema).min(1),
     sharedComponents: z.array(z.object({
-      id:idSchema, name:z.string().trim().min(1).max(100), version:z.literal(1), root:componentSchema,
+      id:idSchema, name:z.string().trim().min(1).max(100), category:z.string().trim().max(48).optional(), version:z.literal(1), root:componentSchema,
     }).passthrough()).optional(),
     contentDocuments: z.array(contentDocumentSchema).default([]),
     assets: z.array(assetSchema).default([]),
