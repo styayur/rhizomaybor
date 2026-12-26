@@ -97,3 +97,16 @@ ZIP   50 4B 03 04
 
 A ZIP is offered only as an explicit publish option and is never accepted as a
 substitute for the 7z project archive, which is the round-trip editable format.
+
+## Published page exports in 0.9.0
+
+Use the project menu for the current published page. Both page formats omit unpublished sections and unpublished linked sources. The output is a single document. Check link targets and copy relative media if needed.
+
+|Round trip|Expected fidelity|
+|---|---|
+|Editable project JSON or project 7z|Preserves the model, including source fields and template links.|
+|Markdown|Headings, prose and common emphasis remain readable. Tables, formulas, grids and responsive layout can lose structure.|
+|HTML|Retains supported generated CSS and ordinary content. No editor handlers or site JavaScript. Reader styles and missing media can change appearance.|
+|Reimport Markdown or HTML|Appends one rich-text component after confirmation. It cannot reconstruct grouping, overrides, instance IDs or unpublished content.|
+
+Keep untrusted source separate from the public site. Resolve unsupported component types in a copy before export. The [project contract](project-schema.md) describes the publication checks.

@@ -10,7 +10,7 @@
 
 [用户指南](docs/user-guide.md) · [English](README.md)
 
-**v0.8.2 · Assurance** — 桌面保存保留上一版并检测文件冲突。[保存与恢复](docs/desktop.md#recovery) · [发行变更](CHANGELOG.md#082---2026-12-26)
+**v0.9.0 · Composability** — 保存可复用片段、复制子树，或把已发布页面导出为 Markdown 和 HTML。[组合指南](docs/user-guide.md#fragment-library) · [发行变更](CHANGELOG.md#090---2026-12-26)
 
 导入支持无加密、无链接的 7z 项目，压缩与展开体积上限均为 256 MiB，条目上限为 10,000。网站媒体使用本地文件或嵌入数据。
 

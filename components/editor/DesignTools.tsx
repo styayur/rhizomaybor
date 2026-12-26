@@ -295,7 +295,7 @@ export function SharedTools({
         )}
       </details>
       <div className="flex flex-wrap">
-        <button className="ed-btn" onClick={() => apply({ op: 'sync', id })}>
+        <button className="ed-btn" onClick={() => { if (window.confirm('Update this source and all linked copies? Local overrides on other copies are kept.')) apply({ op: 'sync', id }); }}>
           Update all
         </button>
         <button className="ed-btn" onClick={() => apply({ op: 'resetInstance', id })}>

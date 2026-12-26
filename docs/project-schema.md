@@ -1,6 +1,6 @@
 # Project Schema
 
-Rhizomaybor v0.8.0 uses `schemaVersion: "0.5.0"`.
+Rhizomaybor v0.9.0 retains `schemaVersion: "0.5.0"`.
 
 The canonical file is `rhizomaybor.project.json`. The desktop shell also stores a copy at `.rhizomaybor/project.json`.
 
@@ -21,6 +21,7 @@ type SiteProject = {
   theme: Theme;
   navigation: Navigation;
   pages: Page[];
+  sharedComponents?: { id: string; version: 1; name: string; category?: string; root: Component }[];
   contentDocuments: ContentDocument[];
   assets: Asset[];
   contentRefs: ContentDocumentRef[];
@@ -131,3 +132,24 @@ npm run project:validate -- --project examples/project/rhizomaybor.project.json
 ```
 
 Validation is shared by import, editor export and the CLI generator. Encoding tests cover unknown-field retention and migration behavior.
+
+## Composition and portable fragments
+
+The [project input schema](contracts/project-0.5.0.json), [fragment input schema](contracts/fragment-1.json) and [component registry](contracts/components.json) are generated from the TypeScript definitions. Run `npx tsx scripts/component-contracts.ts --check` to detect drift. JSON Schema validates shape. Use `importProjectJson` and `validateProject` for migration, unique identities, references, layout, capacity, supported versions and publication checks. See [architecture](architecture.md) and [migration](migration.md).
+
+A section owns an ordered list. Only local containers own child lists, with at most 48 children and eight levels including resolved definitions. A linked instance stores a matching type and a project-local sharedId. It inherits its source, with local root overrides. A definition cannot itself contain links. Removing a definition detaches all its instances in one transaction. Changing a source affects linked instances immediately. Keep an editable backup. Unknown local components retain their opaque properties for repair and block public export.
+
+Try [Observation prompt](../examples/field-journal.fragment.json) in the project menu's Fragment library. A fragment v1 has one independent root and a 4 MiB UTF-8 limit including JSON formatting. Exporting a group resolves links. Project-specific media and document references require the complete project. Review all links and paths in external content before inserting it. On import, collections evaluate against the receiving project.
+
+## Transaction and error contract
+
+`transact(project, pageId, command)` validates a copy before returning a replacement. A destination index is a gap in the original child list. Sibling moves follow document order. Overlapping or missing IDs, invalid slots and over-depth results leave the input intact. The success event records the command, affected selection IDs and freshly allocated identities. To reproduce an operation on the same starting tree use `transact(project, event.pageId, event.command, event.allocations)`. Missing or unused allocations fail. Retain events privately since commands can include source content. The application history stores snapshots, independently of this in-memory replay contract.
+
+|Boundary|Result|Recovery|
+|---|---|---|
+|Project load|JSON or migration exception, validation issues with path and severity|Keep the current project. Repair a copy or open a supported version.|
+|Edit|Discriminated result with ok false, original project and error text|Correct selection, capacity or destination and retry.|
+|Fragment|Syntax, schema, size or portability exception|Keep the project. Detach dependencies or transfer the complete project.|
+|Prose export|Validated text with warnings, or a publication exception|Use editable JSON or 7z for structural fidelity. Review [export formats](export-format.md).|
+
+Run `npx tsx scripts/composition-benchmark.ts measurements.json` to measure 30 cycles of grouping, ungrouping and bulk design on 1,000 blocks, the depth boundary and library sizes of 10, 100 and 500. These are model transactions including validation and cloning. UI latency and heap after collection are measured separately by [ROPB](assurance.md).

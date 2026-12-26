@@ -18,16 +18,16 @@ export function EditorInfoPanel({ project, onClose, singleKeys, onSingleKeys }: 
     ['Canvas controls', 'Select a block, then use •••, right-click or touch and hold. Double-click supported HTML to write and select words to format them. Paste inserts plain text. Use Edit source for preserved HTML and Markdown. The sliders open properties. The moon or sun changes only editor appearance.'],
     ['Shortcuts', 'Ctrl or Cmd + S saves. Ctrl or Cmd + Z undoes. Shift + Ctrl or Cmd + Z and Ctrl or Cmd + Y redo. In a text field, use native undo. Ctrl or Cmd + B and I format rich text. Ctrl or Cmd + K links selected text. Enter finishes a title. Ctrl or Cmd + Enter finishes a paragraph.',
       '[ opens page structure. ] opens properties. / inserts. ? opens this guide. Shift + F10 opens actions. Use ↑ ↓ Home End to navigate, Enter or Space to choose, Esc to close or finish editing.'],
-    ['Components', ...COMPONENT_REGISTRY.map(c => c.label + ' — ' + c.description)],
+    ['Components', 'Open Fragment library from the project menu or a selection. Save siblings as a template. Insert a local copy or a linked instance. Use Properties to edit overrides or detach. Ctrl+C and Ctrl+V copy selected blocks within the project.', ...COMPONENT_REGISTRY.map(c => c.label + ' — ' + c.description)],
     ['Pages and layout', 'Open the current page name to search, create, duplicate or delete pages. Settings changes the title, path and publication status. New pages and sections start as drafts. Check links after changing paths.',
       'Select a section and choose Layout & style. Available components follow its layout and capacity. Drag across compatible sections or containers. Alt+M opens Move to. Shift-click siblings, then Ctrl or Cmd + G to group. Add Shift to ungroup. Drag the width handle or use its arrow keys. Layout offers Base, Tablet and Mobile overrides independent of preview width. Drag cards inside a grid. Choose Site theme to style the website.'],
     ['Saving and recovery', 'Open the project name for six templates or to import JSON or an editable 7z archive. Save downloads JSON in the browser or writes to your chosen desktop folder. Content holds local documents and assets. Publish assets explicitly.',
       'Unsaved edits have a local IndexedDB recovery copy. After a restart choose Restore to resume or Discard to remove it. Save a file before clearing browser storage or switching projects.'],
-    ['Export formats', 'Save Project creates a portable 7z with sources, drafts and private material. Keep it private. Publish Website creates a standalone ZIP or 7z containing published records only. Extract and serve its root. Preview includes non-public content. MDX components are not executed.'],
+    ['Export formats', 'Export published content as Markdown or HTML from the project menu. Import inserts one rich-text block. Save a project to retain layout and sharing.', 'Save Project creates a portable 7z with sources, drafts and private material. Keep it private. Publish Website creates a standalone ZIP or 7z containing published records only. Extract and serve its root. Preview includes non-public content. MDX components are not executed.'],
     ['Diagnostics', project.pages.length + ' pages · ' + project.contentDocuments.length + ' documents · ' + project.assets.length + ' assets',
       'Schema ' + project.schemaVersion + ' · ' + report.errors.length + ' errors · ' + report.warnings.length + ' warnings',
       ...[...report.errors, ...report.warnings].map(issue => issue.path + ' — ' + issue.message)],
-    ['About', 'Rhizomaybor v' + pkg.version + ' · Assurance · MPL-2.0', 'Repository, user guide, license and changelog'],
+    ['About', 'Rhizomaybor v' + pkg.version + ' · Composability · MPL-2.0', 'Repository, user guide, license and changelog'],
   ];
   useEffect(() => {
     const dialog = ref.current!;
