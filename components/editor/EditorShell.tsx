@@ -154,18 +154,22 @@ export function EditorShell() {
   const notify = useCallback((message: string, tone: 'info' | 'error' = 'info') => setToast({ message, tone }), []);
   const replaceWithHistory = useCallback((project: SiteProject, label: string) => dispatch({ type: 'replace', project, label }), []);
   const sessionId = useRef(0);
+  const writes = useRef({ next: 0, completed: 0 });
   const disk = useRef<{ root: string; id: string; text: string } | null>(null);
   const rememberRoot = useCallback((root: string) => {
     setDesktopRoot(root);
   }, []);
 
-  const persist = useCallback(async (root: string, session: number) => {
+  const persist = useCallback(async (root: string, session: number, request: number) => {
+    if (request < writes.current.completed) throw Error('A newer save has already completed.');
     if (session !== sessionId.current) throw Error('The active project changed. Choose a folder again.');
     const project = state.project;
     const last = disk.current;
     const expected = last?.root === root && last.id === project.id ? last.text : undefined;
     const path = await saveDesktopProject(root, project, expected);
     if (session !== sessionId.current) throw Error('The previous project was saved. The active project was not changed.');
+    if (request < writes.current.completed) throw Error('A newer save is already active. The current folder was kept.');
+    writes.current.completed = request;
     disk.current = { root, id: project.id, text: JSON.stringify(project, null, 2) };
     rememberRoot(root);
     dispatch({ type: 'markSaved', project });
@@ -176,9 +180,10 @@ export function EditorShell() {
     try {
       if (isDesktopRuntime()) {
         const session = sessionId.current;
+        const request = ++writes.current.next;
         const root = await resolveDesktopRoot(asCopy ? null : desktopRoot);
         if (!root) return;
-        const saved = await persist(root, session);
+        const saved = await persist(root, session, request);
         notify(`Saved project to ${saved}`);
       } else {
         const text = serializeProject(state.project);
@@ -363,9 +368,10 @@ export function EditorShell() {
     }
     try {
       const session = sessionId.current;
+      const request = ++writes.current.next;
       const root = await resolveDesktopRoot(desktopRoot);
       if (!root) return;
-      await persist(root, session);
+      await persist(root, session, request);
       const plan = await createExportPlan(state.project, 'website', sanitizeBrowserHtml);
       const written = await writeDesktopFiles(root, plan.files.map((file) => ({ ...file, path: `dist/${file.path}` })));
       notify(`Built ${written.length} website files in the selected project directory`);
