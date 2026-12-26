@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { componentSchema, type Component, type SiteProject } from './schema';
-import { COMPONENT_BY_TYPE, createComponent } from './registry';
+import { COMPONENT_BY_TYPE, createComponent, generateId } from './registry';
 import { copyNode, resolveNode, walk } from './tree';
 
 export type Definition = NonNullable<SiteProject['sharedComponents']>[number];
@@ -15,7 +15,7 @@ export const fragmentSchema = z
   .strict();
 export type Fragment = z.infer<typeof fragmentSchema>;
 
-export function snapshot(project: SiteProject, roots: Component[]): Component {
+export function snapshot(project: SiteProject, roots: Component[], allocate = generateId): Component {
   if (!roots.length) throw Error('Choose one or more blocks.');
   function materialize(raw: Component): Component {
     const node = { ...resolveNode(project, raw) };
@@ -24,7 +24,10 @@ export function snapshot(project: SiteProject, roots: Component[]): Component {
     return node;
   }
   const copies = roots.map(materialize);
-  return copyNode(copies.length === 1 ? copies[0] : { ...createComponent('container'), blocks: copies });
+  return copyNode(
+    copies.length === 1 ? copies[0] : { ...createComponent('container', allocate), blocks: copies },
+    allocate,
+  );
 }
 
 // Never allow a file to bind to a matching ID in the receiving project.
@@ -55,16 +58,15 @@ export function portable(input: unknown): Fragment {
   return fragment;
 }
 function checkedBytes(text: string) {
-  if (new TextEncoder().encode(text).length > 4 * 1024 * 1024) throw Error('Fragment exceeds the 4 MiB limit.');
+  if (new TextEncoder().encode(text).length > 4 * 1024 * 1024)
+    throw Error('Fragment exceeds the 4 MiB limit.');
   return text;
 }
 
 export function fragmentFile({ root, name, category }: Definition) {
-  return checkedBytes(JSON.stringify(
-    portable({ format: 'rhizomaybor.fragment', version: 1, root, name, category }),
-    null,
-    2,
-  ));
+  return checkedBytes(
+    JSON.stringify(portable({ format: 'rhizomaybor.fragment', version: 1, root, name, category }), null, 2),
+  );
 }
 export function readFragment(text: string) {
   return portable(JSON.parse(checkedBytes(text)));

@@ -21,25 +21,37 @@ export type EditCommand =
   | { op: 'labelFragment'; definition: string; name: string; category: string }
   | { op: 'forget'; definition: string }
   | { op: 'editDefinition'; definition: string; node: string; key: string; value: string };
+export type EditEvent = { pageId: string; command: EditCommand; ids: string[]; allocations: string[] };
 export type EditResult =
-  | { ok: true; project: SiteProject; event: { pageId: string; command: EditCommand; ids: string[] } }
-  | { ok: false; project: SiteProject; error: string };
+  { ok: true; project: SiteProject; event: EditEvent } | { ok: false; project: SiteProject; error: string };
 
-function detach(project: SiteProject, node: Component) {
-  const copy = copyNode(resolveNode(project, node));
+function detach(project: SiteProject, node: Component, allocate: typeof generateId) {
+  const copy = copyNode(resolveNode(project, node), allocate);
   copy.id = node.id;
   delete copy.sharedId;
   return copy;
 }
 
-function link(root: Component, sharedId: string, id = generateId(root.type)): Component {
+function link(root: Component, sharedId: string, id: string): Component {
   return { id, type: root.type, version: root.version, label: root.label, props: {}, settings: {}, sharedId };
 }
 
 // Index is a gap in the pre-edit parent, so moving down one is oldIndex + 2.
 // Validate the entire candidate exactly once before admitting it to history.
-export function transact(original: SiteProject, pageId: string, command: EditCommand): EditResult {
+export function transact(
+  original: SiteProject,
+  pageId: string,
+  command: EditCommand,
+  replayIds?: readonly string[],
+): EditResult {
   try {
+    const allocations: string[] = [];
+    const allocate = (prefix: string) => {
+      const id = replayIds ? replayIds[allocations.length] : generateId(prefix);
+      if (!id) throw Error('Missing allocated ID.');
+      allocations.push(id);
+      return id;
+    };
     const project = structuredClone(original);
     const page = project.pages.find((p) => p.id === pageId);
     if (!page) throw new Error('Page not found.');
@@ -91,7 +103,7 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
         } else {
           if (!command.roots.length || command.roots.length > dest.limit)
             throw Error('Invalid clipboard size.');
-          nodes = command.roots.map((root) => copyNode(componentSchema.parse(root)));
+          nodes = command.roots.map((root) => copyNode(componentSchema.parse(root), allocate));
         }
         if (dest.items.length + nodes.length > dest.limit) throw Error('Destination full.');
         dest.items.splice(index, 0, ...nodes);
@@ -106,8 +118,9 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
           if (src.id === dest.id && src.index === index) throw new Error('Already in this position.');
           [node] = src.items.splice(src.index, 1);
         } else if (command.op === 'instance') {
-          node = link(definition(command.definition).root, command.definition);
-        } else node = createComponent(command.type);
+          const root = definition(command.definition).root;
+          node = link(root, command.definition, allocate(root.type));
+        } else node = createComponent(command.type, allocate);
         dest.items.splice(index, 0, node);
         ids.push(node.id);
       }
@@ -119,7 +132,7 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
       const first = places[0];
       if (!first || new Set(command.ids).size !== places.length || places.some((p) => p.id !== first.id))
         throw new Error('Choose siblings to group.');
-      const node = createComponent('container');
+      const node = createComponent('container', allocate);
       node.blocks = places.map((p) => p.node);
       for (const place of places.reverse()) place.items.splice(place.index, 1);
       first.items.splice(first.index, 0, node);
@@ -147,8 +160,9 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
       const root = snapshot(
         project,
         command.roots.map((node) => componentSchema.parse(node)),
+        allocate,
       );
-      const id = generateId('shared');
+      const id = allocate('shared');
       (project.sharedComponents ??= []).push({
         id,
         root,
@@ -165,7 +179,7 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
       for (const other of project.pages)
         for (const parent of parents(other)) {
           parent.items.forEach((node, i) => {
-            if (node.sharedId === command.definition) parent.items[i] = detach(project, node);
+            if (node.sharedId === command.definition) parent.items[i] = detach(project, node, allocate);
           });
         }
       project.sharedComponents = project.sharedComponents!.filter((d) => d.id !== command.definition);
@@ -180,7 +194,7 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
       const { node, items, index } = find(command.id);
       if (command.op === 'remove') items.splice(index, 1);
       else if (command.op === 'copy') {
-        const copy = copyNode(node);
+        const copy = copyNode(node, allocate);
         items.splice(index + 1, 0, copy);
         ids.push(copy.id);
       } else if (command.op === 'ungroup') {
@@ -190,19 +204,19 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
       } else if (command.op === 'define') {
         if (Array.from(walk([node])).some((p) => p.node.sharedId))
           throw new Error('Detach nested instances before sharing.');
-        const id = generateId('shared');
+        const id = allocate('shared');
         (project.sharedComponents ??= []).push({
           id,
           name: command.name.trim(),
           version: 1,
-          root: copyNode(node),
+          root: copyNode(node, allocate),
         });
         items[index] = link(node, id, node.id);
         ids.push(node.id);
       } else {
         if (!node.sharedId) throw new Error('Select a shared instance.');
         const entry = definition(node.sharedId);
-        if (command.op === 'detach') items[index] = detach(project, node);
+        if (command.op === 'detach') items[index] = detach(project, node, allocate);
         else if (command.op === 'sync' || command.op === 'resetInstance') {
           if (command.op === 'sync') {
             const resolved = resolveNode(project, node);
@@ -218,8 +232,9 @@ export function transact(original: SiteProject, pageId: string, command: EditCom
         ids.push(node.id);
       }
     }
+    if (replayIds && replayIds.length !== allocations.length) throw Error('Unused allocated IDs.');
     assertValidProject(project);
-    return { ok: true, project, event: { pageId, command, ids } };
+    return { ok: true, project, event: { pageId, command, ids, allocations } };
   } catch (error) {
     return { ok: false, project: original, error: error instanceof Error ? error.message : String(error) };
   }

@@ -384,7 +384,7 @@ export function hasRoom(section: Section) {
   return section.components.length < (SECTION_BY_TYPE.get(section.type)?.maxComponents ?? 0);
 }
 
-export const cloneComponent = copyNode;
+export const cloneComponent = (component: Component) => copyNode(component);
 
 export function createPage(project: SiteProject, source?: Page): Page {
   const id = generateId('page');

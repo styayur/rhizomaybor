@@ -47,13 +47,11 @@ test('save a composition, insert a linked and local copy, transfer the template 
     expect(text).not.toMatch(/data-editor-|<script/);
     page.once('dialog', (d) => d.accept());
     const before = await frame.locator('.component-richText').count();
-    await page
-      .getByTestId('project-file-input')
-      .setInputFiles({
-        name: download.suggestedFilename(),
-        mimeType: 'text/plain',
-        buffer: Buffer.from(text),
-      });
+    await page.getByTestId('project-file-input').setInputFiles({
+      name: download.suggestedFilename(),
+      mimeType: 'text/plain',
+      buffer: Buffer.from(text),
+    });
     await expect(frame.locator('.component-richText')).toHaveCount(before + 1);
     await page.keyboard.press('Control+z');
     await expect(frame.locator('.component-richText')).toHaveCount(before);
@@ -81,14 +79,17 @@ test('copy a subtree and undo batch deletion', async ({ page }) => {
   await expect(notes).toHaveCount(2);
 });
 
-test('deferred prose import preserves a later edit and closing the library cancels pending reads', async ({ page }) => {
+test('deferred prose import preserves a later edit and closing the library cancels pending reads', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     const read = File.prototype.text;
     File.prototype.text = async function () {
-      if (this.name.startsWith('queued')) await new Promise<void>(resolve => {
-        document.documentElement.dataset.reading = this.name;
-        window.addEventListener('release-read', () => resolve(), { once: true });
-      });
+      if (this.name.startsWith('queued'))
+        await new Promise<void>((resolve) => {
+          document.documentElement.dataset.reading = this.name;
+          window.addEventListener('release-read', () => resolve(), { once: true });
+        });
       return read.call(this);
     };
   });
@@ -103,36 +104,50 @@ test('deferred prose import preserves a later edit and closing the library cance
   const prose = page.frameLocator('iframe').locator('.component-richText');
   await page.frameLocator('iframe').locator('h1').first().waitFor();
   const before = await prose.count();
-  await input.setInputFiles({ name: 'queued.md', mimeType: 'text/plain', buffer: Buffer.from('Late arrival') });
+  await input.setInputFiles({
+    name: 'queued.md',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Late arrival'),
+  });
   await expect(page.locator('html')).toHaveAttribute('data-reading', 'queued.md');
   await page.getByTestId('inspector-expand').click();
   await page.getByLabel('Page title').fill('Keep this title');
-  page.once('dialog', d => d.accept());
+  page.once('dialog', (d) => d.accept());
   await release();
-  await expect(prose).toHaveCount(before+1);
+  await expect(prose).toHaveCount(before + 1);
   const next = await save();
   expect(next.pages[0].title).toBe('Keep this title');
   await page.keyboard.press('Escape');
   await page.getByTestId('project-menu').click();
-  await page.getByRole('menuitem', {name:'Fragment library'}).click();
-  await page.getByTestId('fragment-file').setInputFiles({name:'queued.json', mimeType:'application/json',buffer:fs.readFileSync('examples/field-journal.fragment.json')});
-  await expect(page.locator('html')).toHaveAttribute('data-reading','queued.json');
+  await page.getByRole('menuitem', { name: 'Fragment library' }).click();
+  await page
+    .getByTestId('fragment-file')
+    .setInputFiles({
+      name: 'queued.json',
+      mimeType: 'application/json',
+      buffer: fs.readFileSync('examples/field-journal.fragment.json'),
+    });
+  await expect(page.locator('html')).toHaveAttribute('data-reading', 'queued.json');
   await page.keyboard.press('Escape');
   next.name = 'Other Garden';
   next.id = 'project-other';
-  await input.setInputFiles({name:'other.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(next))});
+  await input.setInputFiles({
+    name: 'other.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(next)),
+  });
   await expect(page.getByTestId('project-menu')).toContainText(next.name);
   await release();
   expect(await save()).toEqual(next);
 });
 
-test('a template clipboard cannot cross an undo into another project',async({page})=>{
+test('a template clipboard cannot cross an undo into another project', async ({ page }) => {
   await page.goto('/editor/');
   const frame = page.frameLocator('iframe');
   await frame.locator('h1').first().waitFor();
   await page.getByTestId('project-menu').click();
-  await page.getByRole('menuitem',{name:'New from template'}).click();
-  await page.getByRole('button',{name:/Documentation/}).click();
+  await page.getByRole('menuitem', { name: 'New from template' }).click();
+  await page.getByRole('button', { name: /Documentation/ }).click();
   await frame.locator('math').first().waitFor();
   await frame.locator('.component-richText').first().click();
   await page.keyboard.press('Control+c');
@@ -140,6 +155,6 @@ test('a template clipboard cannot cross an undo into another project',async({pag
   const callout = frame.locator('.component-callout').first();
   await callout.click();
   await page.keyboard.press('Shift+F10');
-  await expect(page.getByRole('menuitem',{name:'Group selection'})).toBeVisible();
-  await expect(page.getByRole('menuitem',{name:'Paste after'})).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Group selection' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Paste after' })).toHaveCount(0);
 });

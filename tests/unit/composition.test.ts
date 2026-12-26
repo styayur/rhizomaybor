@@ -73,3 +73,20 @@ describe('Composition transactions', () => {
     expect(() => importProjectJson(serializeProject(p))).toThrow();
   });
 });
+
+it('replays the same operations with recorded identities, including nested copies and fragment definitions', () => {
+  const { p, page, a, b } = fixture();
+  let original = p;
+  for (const command of [
+    { op: 'group' as const, ids: [a.id, b.id] },
+    { op: 'storeFragment' as const, name: 'Field', category: '', roots: [a, b] },
+    { op: 'insert' as const, type: 'heading', parent: page.sections[0].id, index: 0 },
+  ]) {
+    const first = transact(original, page.id, command);
+    if (!first.ok) throw Error(first.error);
+    const event = JSON.parse(JSON.stringify(first.event));
+    expect(transact(original, page.id, event.command, event.allocations)).toEqual(first);
+    expect(transact(original, page.id, event.command, [])).toMatchObject({ ok: false, project: original });
+    original = first.project;
+  }
+});

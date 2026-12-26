@@ -98,14 +98,14 @@ export function canMove(project: SiteProject, source: Place, dest: Parent) {
   return true;
 }
 
-export function copyNode(source: Component): Component {
+export function copyNode(source: Component, allocate = generateId): Component {
   const copy = structuredClone(source);
   for (const { node } of walk([copy])) {
-    node.id = generateId(node.type);
-    for (const prop of Object.values(node.props)) prop.id = generateId('prop');
+    node.id = allocate(node.type);
+    for (const prop of Object.values(node.props)) prop.id = allocate('prop');
     const cards = node.props.items?.value;
     if (node.type === 'cardGrid' && Array.isArray(cards)) {
-      for (const card of cards) if (card && typeof card === 'object') card.id = generateId('card');
+      for (const card of cards) if (card && typeof card === 'object') card.id = allocate('card');
     }
   }
   return copy;

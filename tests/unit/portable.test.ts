@@ -94,7 +94,9 @@ it('enforces UTF-8 limits symmetrically and rejects project media in rich conten
   const root = importProse('园'.repeat(1_450_000), 'markdown');
   const entry = { id: 'shared-field', name: 'Field', root, version: 1 as const };
   expect(() => fragmentFile(entry)).toThrow(/4 MiB/);
-  expect(() => readFragment(JSON.stringify({ format: 'rhizomaybor.fragment', version: 1, name: entry.name, root }))).toThrow(/4 MiB/);
+  expect(() =>
+    readFragment(JSON.stringify({ format: 'rhizomaybor.fragment', version: 1, name: entry.name, root })),
+  ).toThrow(/4 MiB/);
   root.props.body.value = '![leaf](/garden-assets/leaf.svg)';
   expect(() => fragmentFile(entry)).toThrow(/media path/);
 });
@@ -104,7 +106,10 @@ it('keeps generated style bindings, cleans untrusted markup and preserves litera
   const page = p.pages[0];
   const section = createSection();
   section.status = 'published';
-  const block = importProse('<p data-rz="forged">Write &lt;article&gt; &amp; &amp;amp;.</p><script>alert(42)</script>', 'html');
+  const block = importProse(
+    '<p data-rz="forged">Write &lt;article&gt; &amp; &amp;amp;.</p><script>alert(42)</script>',
+    'html',
+  );
   block.design = { base: { background: '#e1f1f3', padding: '25px' } };
   section.components = [block];
   page.sections = [section];
