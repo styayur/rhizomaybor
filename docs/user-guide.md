@@ -26,9 +26,28 @@ Choose **New** or **Duplicate** in the page drawer to create a draft. **Settings
 
 The preview does not become the project. Selection attaches model IDs to rendered elements; edits update the `SiteProject` JSON.
 
+## Arrange a page
+
+Choose **New from template** from the project menu for six bilingual examples. Save your current project first. Each starter uses a fresh ID, two pages and local sample content. The example pages are published. Review visibility before sharing.
+
+1. Insert **Container** with **＋**. Right-click its outline and choose **Insert inside**, or choose its path in the insertion list. The page drawer shows nested blocks.
+2. Drag a block to an edge to insert beside a sibling, or into the middle of a container. A line or outline marks a valid destination. Esc cancels. Use the grip on a selected block for touch, or choose **Move to…** from the menu (Alt+M) and pick a parent and gap. Move up and down work within a parent. Select a container in the page drawer to move a whole subtree.
+3. Shift-click siblings to select several. **Group selection** (Ctrl/Cmd+G) collects them at the first selected position in reading order. **Ungroup** (add Shift) restores the children there if the parent allows them. Undo reverses the whole command.
+4. Choose **Layout & style**. Under **Flow & alignment**, set Display to grid, Columns to 2 and Gap to 1rem. Set Mobile Columns to 1. Press Enter or leave a text field to commit. Use the arrow beside a value to inherit it again. **Reset mobile** clears the whole mobile override. Copy and paste styles transfers the local declarations for the selected breakpoint.
+5. **Base** applies everywhere. **Tablet** adds rules up to 960 px. **Mobile** adds rules up to 540 px. The preview dock changes the frame width independently. The resize handle writes to the selected styling breakpoint and snaps near quarter, third, half and full widths. Its arrow keys resize in five percentage point steps. Size & spacing also accepts relative units.
+6. Theme colours include accent, surface, text, muted, bg and border. Use a name for live inheritance or a six-digit hex colour for a local override. Advanced declarations accept only supported CSS property names with the same values as the controls, for example `display: flex; gap: 16px; color: accent`. URLs and selectors are refused. Font sizes use pixels. Grid counts range from 1 to 12, with auto-fit available for columns.
+
+## Share a block
+
+In **Properties**, choose **Save as shared**, name the block or local group, then search **＋** for its name. Edits on an instance override that copy. **Edit shared fields** changes the linked text and links. **Update all** promotes the selected root properties and style, keeping other instances’ explicit overrides. **Clear overrides** returns to the shared defaults. To rearrange the children of a shared group, detach it and save a new definition. You can remove a definition from an instance to turn every reference into an independent copy. A linked document remains a reference to that document.
+
+Shared content can appear on other pages. Review every published use before promoting a change. The editable JSON and project 7z include the library. Static export expands only placed instances in published sections and checks linked assets and documents separately.
+
 ## Edit rich content
 
 Open the page drawer and use **Content** to open a content document, or select a rich-text component and choose **Edit rich content**.
+
+Use Ctrl/Cmd+K to link selected rich text. The image properties include replacement, width, crop and vertical focal point. Imported assets start as drafts. For Markdown, use single dollar signs for inline math or paired double dollar signs on one line for display math. A local KaTeX chunk produces MathML. Older browsers may need a current math font. The source remains editable.
 
 Three modes are available:
 

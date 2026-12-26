@@ -56,6 +56,16 @@ The Immediacy shell resolves commands from the current project, selection and re
 
 The React reducer owns the current `SiteProject`, history, baseline and dirty comparison. The editor keeps [recovery copies](STORAGE.md) in IndexedDB, keyed by project ID and guarded by revisions.
 
+### Expressivity commands and registration
+
+[Tree helpers](../lib/project/tree.ts) enumerate parents, positions and resolved instances. [Serializable commands](../lib/project/commands.ts) take a page ID and a discriminated JSON object. A move uses a parent ID and a gap index **before** removal. The transaction checks cycles, allowed layouts, depths and capacities, applies a command to an isolated candidate and validates the result. The returned event contains the command, page and affected IDs. Failure returns the original object and an error. Consumers can use validateProject for path-specific diagnostics. The shell records one history entry per successful operation. A fresh undo/redo root prevents reuse of a stale recovery receipt.
+
+For example, call `transact(project, pageId, {op:'move',id:'note-one',parent:'container-main',index:0})`. Check ok before using event.ids. A move preserves IDs. A copy regenerates structural, property and card IDs. The editor previews drop destinations without committing on pointer movement. Recovery still coalesces writes over 900 ms.
+
+To add a trusted component follow **Margin note** in [registry.ts](../lib/project/registry.ts). Supply type, category, label, description, properties, defaults and permitted layouts, then define the semantics and static renderer in [render-site.ts](../lib/project/render-site.ts). Registration adds the version, container kinds, editing behaviour, responsive capability, resources and output contract. The note uses a labelled aside, escapes its title and sanitises its rich text. Map direct child selectors in [inline.ts](../components/editor/inline.ts) for optional inline editing. Test its projection, allowed placements and public output. Only build-time registrations can run. Project data cannot register code.
+
+Knowledge and external import metadata can remain in open document metadata and project extension fields. Future importers can validate these records, run commands and consume the result without browser access.
+
 ### 4. Rendering
 
 `lib/project/render-site.ts` is a pure HTML renderer shared by:
