@@ -144,3 +144,8 @@ for ($i=0; $i -lt 50 -and (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 40
 if (Test-Path $exe) { throw 'Uninstall failed' }
 Install-PackageForTest $candidate
 Test-Editor 'read'
+$before = (Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash
+node scripts/windows-installed.mjs $exe $root
+if ($LASTEXITCODE) { throw 'Installed recovery verification failed' }
+if ((Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash -ne $before) { throw 'Unrelated project modified' }
+if (Get-Process rhizomaybor-desktop -ErrorAction SilentlyContinue) { throw 'Unexpected background process' }

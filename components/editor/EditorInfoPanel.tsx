@@ -27,7 +27,7 @@ export function EditorInfoPanel({ project, onClose }: { project: SiteProject; on
     ['Diagnostics', project.pages.length + ' pages · ' + project.contentDocuments.length + ' documents · ' + project.assets.length + ' assets',
       'Schema ' + project.schemaVersion + ' · ' + report.errors.length + ' errors · ' + report.warnings.length + ' warnings',
       ...[...report.errors, ...report.warnings].map(issue => issue.path + ' — ' + issue.message)],
-    ['About', 'Rhizomaybor v' + pkg.version + ' · Expressivity · MPL-2.0', 'Repository, user guide, license and changelog'],
+    ['About', 'Rhizomaybor v' + pkg.version + ' · Assurance · MPL-2.0', 'Repository, user guide, license and changelog'],
   ];
   useEffect(() => {
     const dialog = ref.current!;

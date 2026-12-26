@@ -42,9 +42,24 @@ export function hitTest(target: HTMLElement, pageId: string): EditorSelection {
   return navigationItemId ? { kind: 'navigation', navigationItemId } : { kind: 'page', pageId };
 }
 
+// The preview replaces its Document on model edits. Keep the index bound
+// to that document so a selection never has to rescan the entire page.
+const componentIndexes = new WeakMap<Document, Map<string, HTMLElement>>();
+export function componentIndex(doc: Document) {
+  let index = componentIndexes.get(doc);
+  if (!index) {
+    index = new Map();
+    for (const el of doc.querySelectorAll<HTMLElement>(componentSelector)) {
+      index.set(el.dataset.editorId!, el);
+    }
+    componentIndexes.set(doc, index);
+  }
+  return index;
+}
+
 export function selectedNode(doc: Document, selection: EditorSelection) {
   if (selection.kind === 'component') {
-    const root = doc.querySelector<HTMLElement>(componentSelector + '[data-editor-id="' + CSS.escape(selection.componentId) + '"]');
+    const root = componentIndex(doc).get(selection.componentId);
     return selection.card == null ? root : root?.querySelector<HTMLElement>(':scope > .card-grid > [data-card-index="' + selection.card + '"]');
   }
   if (selection.kind === 'section') return doc.querySelector<HTMLElement>(sectionSelector + '[data-editor-id="' + CSS.escape(selection.sectionId) + '"]');

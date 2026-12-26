@@ -202,9 +202,21 @@ export function ContentEditor({
     [format, value],
   );
   const changed = value !== initialValue;
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current!;
+    const before = document.activeElement;
+    element.showModal();
+    return () => {
+      element.close();
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+      else document.querySelector<HTMLElement>('[data-testid="inspector-expand"]')?.focus();
+    };
+  }, []);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+        event.preventDefault();
         event.stopImmediatePropagation();
         if (!changed || window.confirm('Discard unapplied content changes?')) onClose();
       }
@@ -214,7 +226,7 @@ export function ContentEditor({
   }, [changed, onClose]);
 
   return (
-    <div className="ed-backdrop fixed inset-0 z-[100] flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label={`Edit ${title}`}>
+    <dialog ref={dialog} onCancel={e => e.preventDefault()} className="ed-backdrop fixed inset-0 m-0 flex h-dvh max-h-none w-screen max-w-none items-center justify-center border-0 p-3 text-ink" role="dialog" aria-modal="true" aria-label={`Edit ${title}`}>
       <div className="ed-dialog ed-enter flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden">
         <header className="flex flex-wrap items-center gap-3 border-b border-line/60 px-5 py-3">
           <div className="min-w-0">
@@ -289,6 +301,6 @@ export function ContentEditor({
           </div>
         </footer>
       </div>
-    </div>
+    </dialog>
   );
 }

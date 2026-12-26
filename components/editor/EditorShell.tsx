@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import demoRaw from '@/examples/project/rhizomaybor.project.json';
 import { siteProjectSchema, type SiteProject } from '@/lib/project/schema';
 import { transact, type EditCommand } from '@/lib/project/commands';
@@ -32,7 +32,8 @@ import { EditorInfoPanel } from './EditorInfoPanel';
 import { cn } from '@/lib/utils';
 
 const DEMO_PROJECT = siteProjectSchema.parse(demoRaw);
-const DESKTOP_ROOT_KEY = 'rhizomaybor.desktopRoot';
+// A remembered folder alone is never permission to overwrite a project.
+
 const EDITOR_THEME_KEY = 'rhizomaybor.editor.theme';
 
 type ContentTarget =
@@ -64,7 +65,7 @@ export function EditorShell() {
   const [selection, focusSelection] = useState<EditorSelection>({ kind: 'page', pageId });
   const setSelection=(target:EditorSelection)=>{
     focusSelection(target);
-    setBatch([]);
+    setBatch(previous => previous.length ? [] : previous);
   };
   const [device, setDevice] = useState<PreviewDevice>('fit');
   const [panel, setPanel] = useState<{kind:'templates'} | {kind:'move'; id:string} | { kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
@@ -108,7 +109,7 @@ export function EditorShell() {
       });
       setCopies(pending);
     }).catch(recoveryError);
-    try { setDesktopRoot(localStorage.getItem(DESKTOP_ROOT_KEY)); } catch { /* optional directory hint */ }
+
     return () => { active = false; };
   }, [session, recoveryError]);
 
@@ -151,19 +152,28 @@ export function EditorShell() {
 
   const notify = useCallback((message: string, tone: 'info' | 'error' = 'info') => setToast({ message, tone }), []);
   const replaceWithHistory = useCallback((project: SiteProject, label: string) => dispatch({ type: 'replace', project, label }), []);
+  const disk = useRef<{ root: string; id: string; text: string } | null>(null);
   const rememberRoot = useCallback((root: string) => {
-    localStorage.setItem(DESKTOP_ROOT_KEY, root);
     setDesktopRoot(root);
   }, []);
 
-  const save = useCallback(async () => {
+  const persist = useCallback(async (root: string) => {
+    const project = state.project;
+    const last = disk.current;
+    const expected = last?.root === root && last.id === project.id ? last.text : undefined;
+    const path = await saveDesktopProject(root, project, expected);
+    disk.current = { root, id: project.id, text: JSON.stringify(project, null, 2) };
+    rememberRoot(root);
+    dispatch({ type: 'markSaved', project });
+    return path;
+  }, [state.project, rememberRoot]);
+
+  const save = useCallback(async (asCopy = false) => {
     try {
       if (isDesktopRuntime()) {
-        const root = await resolveDesktopRoot(desktopRoot);
+        const root = await resolveDesktopRoot(asCopy ? null : desktopRoot);
         if (!root) return;
-        if (root !== desktopRoot) rememberRoot(root);
-        const saved = await saveDesktopProject(root, state.project);
-        dispatch({ type: 'markSaved', project: state.project });
+        const saved = await persist(root);
         notify(`Saved project to ${saved}`);
       } else {
         downloadText(serializeProject(state.project), `${state.project.slug}.rhizomaybor.json`);
@@ -173,7 +183,7 @@ export function EditorShell() {
     } catch (caught) {
       notify(caught instanceof Error ? caught.message : String(caught), 'error');
     }
-  }, [desktopRoot, notify, rememberRoot, state.project]);
+  }, [desktopRoot, notify, persist, state.project]);
 
   const importFile = async (file: File) => {
     try {
@@ -187,6 +197,8 @@ export function EditorShell() {
         text = await file.text();
       }
       const imported = importProjectJson(text);
+      disk.current = null;
+      setDesktopRoot(null);
       const firstPage = imported.project.pages[0];
       dispatch({ type: 'replace', project: imported.project, markSaved: true, label: 'imported project' });
       setPageId(firstPage.id);
@@ -202,8 +214,9 @@ export function EditorShell() {
       const root = await chooseDesktopDirectory();
       if (!root) return;
       const text = await loadDesktopProject(root);
-      rememberRoot(root);
       const imported = importProjectJson(text);
+      disk.current = { root, id: imported.project.id, text };
+      rememberRoot(root);
       const firstPage = imported.project.pages[0];
       dispatch({ type: 'replace', project: imported.project, markSaved: true, label: 'opened desktop project' });
       setPageId(firstPage.id);
@@ -322,8 +335,7 @@ export function EditorShell() {
     try {
       const root = await resolveDesktopRoot(desktopRoot);
       if (!root) return;
-      if (root !== desktopRoot) rememberRoot(root);
-      await saveDesktopProject(root, state.project);
+      await persist(root);
       const plan = await createExportPlan(state.project, 'website', sanitizeBrowserHtml);
       const written = await writeDesktopFiles(root, plan.files.map((file) => ({ ...file, path: `dist/${file.path}` })));
       notify(`Built ${written.length} website files in the selected project directory`);
@@ -350,9 +362,9 @@ export function EditorShell() {
 
 const project = state.project;
   const page = project.pages.find(p => p.id === pageId) ?? project.pages[0];
-  const selected=selection.kind==='component'
+  const selected=useMemo(()=>selection.kind==='component'
     ? (batch.includes(selection.componentId)?batch:[selection.componentId])
-    : selection.kind==='section'?[selection.sectionId]:[];
+    : selection.kind==='section'?[selection.sectionId]:[], [batch, selection]);
   function apply(command:EditCommand) {
     const result=transact(project,page.id,command);
     if (!result.ok) {notify(result.error,'error');return false;}
@@ -435,6 +447,7 @@ const project = state.project;
     add('save', 'Save', () => void save());
     add('import', 'Import', () => importInput.current?.click());
     if (isDesktopRuntime()) {
+      add('saveAs', 'Save to another folder', () => void save(true));
       add('folder', 'Open folder', () => void openDesktop());
       add('build', 'Build', () => void buildSite());
     }
@@ -521,7 +534,7 @@ const project = state.project;
     const available = actions(target);
     (available.edit ?? available.replace ?? available.content ?? available.properties).run();
   };
-  const menuIds = menu?.kind === 'project' ? ['save', 'import', 'templates', 'folder', 'build', 'info']
+  const menuIds = menu?.kind === 'project' ? ['save', 'saveAs', 'import', 'templates', 'folder', 'build', 'info']
     : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','inside','before','after','copy','moveTo','up','down','group','ungroup','delete']
     : selection.kind === 'navigation' ? ['properties', 'tree', 'preview']
     : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
@@ -555,14 +568,17 @@ const project = state.project;
       else run(id);
     }
   };
+  const currentKey = useRef(keydown);
+  useLayoutEffect(() => { currentKey.current = keydown; });
   useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => currentKey.current(event);
     const dismiss = (e: PointerEvent) => {
       if (!(e.target as Element).closest('[role=menu], [data-testid=project-menu]')) setMenu(null);
     };
-    window.addEventListener('keydown', keydown);
+    window.addEventListener('keydown', handleKey);
     window.addEventListener('pointerdown', dismiss);
-    return () => { window.removeEventListener('keydown', keydown); window.removeEventListener('pointerdown', dismiss); };
-  });
+    return () => { window.removeEventListener('keydown', handleKey); window.removeEventListener('pointerdown', dismiss); };
+  }, []);
 
   return (
     <div className={cn('editor-scope relative flex h-screen flex-col overflow-hidden bg-bg text-ink', editorTheme === 'dark' && 'is-dark')} style={{ height: '100dvh' }}>
@@ -571,7 +587,7 @@ const project = state.project;
           onClick={e => { const rect = e.currentTarget.getBoundingClientRect(); setPanel(null); setMenu(menu ? null : { kind: 'project', point: { x: rect.left, y: rect.bottom + 4 } }); }}>
           <span className="truncate">{project.name}</span>⌄
         </button>
-        <button data-testid="save-project" title="Save (Ctrl+S)" aria-label="Save" onClick={() => run('save')} className="ed-btn px-1 text-xs">
+        <button data-testid="save-project" title="Save (Ctrl+S)" aria-label={dirty ? (autosavedAt ? "Unsaved · autosaved " + autosavedAt + " · Save" : "Unsaved · Save") : "Saved · Save"} onClick={() => run('save')} className="ed-btn px-1 text-xs">
           <span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-500' : 'bg-emerald-600/70')} />
           {dirty ? (autosavedAt ? 'Unsaved · autosaved ' + autosavedAt : 'Unsaved') : 'Saved'}
         </button>
