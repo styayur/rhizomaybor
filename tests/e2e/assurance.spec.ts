@@ -112,3 +112,23 @@ test('a delayed save cannot rebind the folder after a newer Save As', async ({ p
   await page.getByTestId('save-project').click();
   await expect.poll(()=>folders).toEqual(['C:/A','C:/B','C:/B']);
 });
+
+test('single-character shortcuts can be disabled independently of menu access', async ({page}) => {
+  await page.goto('/editor/');
+  const guide = page.getByTestId('editor-info');
+  const close = page.getByRole('button', { name: 'Close guide' });
+  const keys = page.getByRole('checkbox', { name: /single-character shortcuts/ });
+  await guide.click();
+  await keys.uncheck();
+  await close.click();
+  await page.reload();
+  await page.frameLocator('iframe').locator('h1').first().waitFor();
+  await page.keyboard.press('?');
+  await expect(close).toHaveCount(0);
+  await guide.click();
+  await expect(keys).not.toBeChecked();
+  await keys.check();
+  await close.click();
+  await page.keyboard.press('?');
+  await expect(close).toBeVisible();
+});
