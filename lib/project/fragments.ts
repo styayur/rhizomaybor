@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { markdownToHtml } from './content';
 import { componentSchema, type Component, type SiteProject } from './schema';
 import { COMPONENT_BY_TYPE, createComponent, generateId } from './registry';
 import { copyNode, resolveNode, walk } from './tree';
@@ -45,12 +46,20 @@ export function portable(input: unknown): Fragment {
     // A published page resolves these paths against its own asset table.
     // Do not let a portable text fragment implicitly pick a namesake there.
     const src = node.props.src?.value;
-    for (const prop of Object.values(node.props)) {
+    for (const [key, prop] of Object.entries(node.props)) {
       const value = typeof prop.value === 'string' ? prop.value : JSON.stringify(prop.value) ?? '';
-      // Only media destinations are significant. A discussion of an assets/
-      // directory in ordinary prose must remain transferable.
-      const references = /(?:!\[[^\]\n]*\]\(\s*<?|<img\b[^>]*?\bsrc\s*=\s*["']?)\/?(?:garden-assets|assets)(?:\/|%2f)/i;
-      if (references.test(value)) throw Error('This fragment uses a project media path. Transfer the project instead.');
+      if (!/assets|%|&#/i.test(value)) continue;
+      // Resolve reference-style Markdown images and leave escaped examples
+      // and fenced code alone. Never mount imported markup to check URLs.
+      const rendered = key === 'body' && node.props.format?.value === 'markdown'
+        ? markdownToHtml(value) : value;
+      for (const match of rendered.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi)) {
+        const url = match[1].replace(/&#(?:x([0-9a-f]+)|(\d+));/gi, (_, hex, dec) =>
+          String.fromCodePoint(hex ? parseInt(hex, 16) : Number(dec)));
+        if (/^\/?(?:garden-assets|assets)\//i.test(decodeURIComponent(url))) {
+          throw Error('This fragment uses a project media path. Transfer the project instead.');
+        }
+      }
     }
     if (typeof src === 'string' && src && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(src)) {
       let decoded = src;

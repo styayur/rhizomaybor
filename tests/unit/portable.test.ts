@@ -134,6 +134,10 @@ it('does not reinterpret relative files or prose as receiving-project assets', (
   const html = exportProse(p,page,'html',sanitizeServerHtml).text;
   expect(html).toContain('src="leaf.svg"');
   expect(html).not.toContain('PHN2Zy8+');
+  root.props.body.value = '![leaf][fig]\n\n[fig]: /garden-assets/leaf.svg';
+  expect(() => fragmentFile(entry)).toThrow(/media path/);
+  root.props.body.value = '`![leaf](/garden-assets/leaf.svg)`';
+  expect(readFragment(fragmentFile(entry)).root).toEqual(root);
   root.props.body.value = '<img src="/assets/leaf.svg">';
   expect(() => fragmentFile(entry)).toThrow(/media path/);
 });
