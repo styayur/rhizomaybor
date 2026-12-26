@@ -1,0 +1,78 @@
+import type { EditorSelection } from '@/lib/project/editor-types';
+import type { Component, SiteProject } from '@/lib/project/schema';
+import { analyzeHtml } from '@/lib/project/html-policy';
+import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
+import { updateComponentProperty, updateContentDocument } from '@/lib/project/editor-state';
+
+export type ComponentTarget = Extract<EditorSelection, { kind: 'component' }>;
+
+// Only direct descendants of the renderer's own wrappers may identify model fields.
+const fields: Record<string, Record<string, string>> = {
+  hero: { title: 'h1', description: '.hero-description', eyebrow: '.eyebrow', ctaLabel: '.button' },
+  heading: { title: ':is(h2,h3,h4)', description: '.heading-description' },
+  richText: { body: '.prose' },
+  quote: { text: 'blockquote > div', attribution: 'blockquote > cite' },
+  callout: { title: 'aside > strong', body: 'aside > div' },
+  collection: { title: '.collection > h2' },
+  button: { label: '.button' },
+  image: { caption: 'figure > figcaption' },
+  cardGrid: { title: 'h3', body: '.card-body' },
+  html: { body: '.html-block' },
+};
+
+export const componentSelector = 'body > main > section[data-editor-kind="section"] > .section-inner > [data-editor-kind="component"]';
+export const sectionSelector = 'body > main > section[data-editor-kind="section"]';
+export const navSelector = 'body > nav > .nav-links > [data-editor-kind="navigation"]';
+export const cardSelector = componentSelector + ' > .card-grid > article[data-card-index]';
+
+export function hitTest(target: HTMLElement, pageId: string): EditorSelection {
+  const component = target.closest<HTMLElement>(componentSelector);
+  const sectionId = target.closest<HTMLElement>(sectionSelector)?.dataset.editorId;
+  if (component && sectionId) {
+    const card = target.closest<HTMLElement>(cardSelector);
+    const root = card ?? component;
+    const field = Object.entries(fields[component.dataset.componentType!] ?? {}).find(([, selector]) =>
+      root.querySelector(':scope > ' + selector)?.contains(target))?.[0];
+    return { kind: 'component', pageId, sectionId, componentId: component.dataset.editorId!,
+      field, card: card ? Number(card.dataset.cardIndex) : undefined };
+  }
+  if (sectionId) return { kind: 'section', sectionId, pageId };
+  const navigationItemId = target.closest<HTMLElement>(navSelector)?.dataset.editorId;
+  return navigationItemId ? { kind: 'navigation', navigationItemId } : { kind: 'page', pageId };
+}
+
+export function selectedNode(doc: Document, selection: EditorSelection) {
+  if (selection.kind === 'component') {
+    const root = doc.querySelector<HTMLElement>(componentSelector + '[data-editor-id="' + CSS.escape(selection.componentId) + '"]');
+    return selection.card == null ? root : root?.querySelector<HTMLElement>(':scope > .card-grid > [data-card-index="' + selection.card + '"]');
+  }
+  if (selection.kind === 'section') return doc.querySelector<HTMLElement>(sectionSelector + '[data-editor-id="' + CSS.escape(selection.sectionId) + '"]');
+  if (selection.kind === 'navigation') return doc.querySelector<HTMLElement>(navSelector + '[data-editor-id="' + CSS.escape(selection.navigationItemId) + '"]');
+}
+
+export function inlineField(project: SiteProject, component: Component, target: ComponentTarget) {
+  const key = target.field;
+  if (!key || !fields[component.type]?.[key]) return;
+  const linked = component.type === 'richText' && project.contentDocuments.find(d => d.id === component.props.documentId?.value);
+  const items = component.props.items?.value;
+  const card = target.card != null && Array.isArray(items) ? items[target.card] : undefined;
+  const value = linked ? linked.body : card ? card[key] : component.props[key]?.value;
+  if (typeof value !== 'string') return;
+  const rich = ['body', 'description', 'text'].includes(key);
+  if (rich) {
+    const format = linked ? linked.format : component.props.format?.value ?? 'html';
+    if (format !== 'html' || analyzeHtml(value).recommendation !== 'visual-safe') return;
+    // Never replace preserved source with a filtered, lossy projection.
+    const template = document.createElement('template');
+    template.innerHTML = value;
+    if (template.innerHTML !== sanitizeBrowserHtml(value)) return;
+  }
+  return {
+    selector: ':scope > ' + fields[component.type][key], rich,
+    update(current: SiteProject, next: string) {
+      if (linked) return updateContentDocument(current, linked.id, { body: next });
+      const data = card && Array.isArray(items) ? items.map((item, i) => i === target.card ? { ...item, [key]: next } : item) : next;
+      return updateComponentProperty(current, target.pageId, target.sectionId, target.componentId, card ? 'items' : key, data);
+    },
+  };
+}

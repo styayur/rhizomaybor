@@ -12,6 +12,7 @@ test('rebuilt Muya renders math, chemistry and Mermaid and preserves edited sour
   const pageErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('/editor/');
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-post-building-a-garden').click();
   const source = '# Renderer compatibility\n\nInline $x^2 + \\frac{1}{2}$.\n\n$$\n\\ce{H2O}\n$$\n\n```mermaid\nflowchart LR\nA[Garden] --> B[Published]\n```\n\n```cpp\nint main() { return 0; }\n```\n';
@@ -40,6 +41,7 @@ test('visual typing reaches source, applied project, autosave recovery and JSON 
   const pageErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('/editor/');
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-post-building-a-garden').click();
   await editVisualSource(page, '# Live editable heading\n\nSelf-authored acceptance fixture.\n');
@@ -66,6 +68,7 @@ test('visual typing reaches source, applied project, autosave recovery and JSON 
   await page.reload();
   await expect(page.getByText(/Recovered unsaved edits/)).toBeVisible();
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-post-building-a-garden').click();
   await page.getByTestId('content-mode-source').click();
@@ -85,6 +88,7 @@ test('Chinese IME composition and CJK markdown survive the visual/source round-t
   const pageErrors: string[] = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('/editor/');
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-post-building-a-garden').click();
   const source = '# 数字花园 · 构建笔记\n\n写给\u201c自己\u201d的句子：强调 **重要**、行内 `npm run build`、链接 [首页](/)。\n\n- 第一项，含逗号\n- 第二项：冒号\n';
@@ -115,6 +119,7 @@ test('Chinese IME composition and CJK markdown survive the visual/source round-t
 test('untrusted Mermaid charts stay bounded and cannot pollute the editor realm', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/editor/');
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-post-building-a-garden').click();
   // Upstream GHSA-2v8p, GHSA-rhh3 and GHSA-3rrr regression inputs.
@@ -134,6 +139,7 @@ test('untrusted Mermaid charts stay bounded and cannot pollute the editor realm'
 
 test('MarkText-compatible visual engine mounts for Markdown and preserves source mode', async ({ page }) => {
   await page.goto('/editor/');
+  await page.getByTestId('left-expand').click();
   await page.getByTestId('left-content-tab').click();
   await page.getByTestId('document-doc-post-building-a-garden').click();
   await expect(page.locator('.marktext-editor')).toBeVisible({ timeout: 30_000 });

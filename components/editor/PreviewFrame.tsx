@@ -1,14 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useImperativeHandle, useLayoutEffect, useState, useMemo, useRef } from 'react';
 import type { SiteProject } from '@/lib/project/schema';
 import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
-import { cn } from '@/lib/utils';
+import { generateId } from '@/lib/project/registry';
+import { isSafeUrl } from '@/lib/project/html-policy';
+import { componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, type ComponentTarget } from './inline';
 
 type PreviewFrameProps = {
   project: SiteProject;
+  handle: React.Ref<CanvasHandle>;
+  onInput: (group: string, update: (project: SiteProject) => SiteProject) => void;
+  onContext: (target: EditorSelection, point: Point) => void;
+  onActivate: (target: EditorSelection) => void;
+  onInsert: (target: EditorSelection) => void;
+  onKey: (event: KeyboardEvent) => void;
+  onInspect: () => void;
   pageId: string;
   device: PreviewDevice;
   onDevice: (device: PreviewDevice) => void;
@@ -20,114 +29,201 @@ type PreviewFrameProps = {
   onMessage: (message: string, tone?: 'info' | 'error') => void;
 };
 
-const DEVICE_WIDTH: Record<PreviewDevice, string> = {
-  desktop: '100%',
-  tablet: '820px',
-  mobile: '390px',
-};
+export type CanvasHandle = { edit: (target: ComponentTarget, format?: boolean) => void; reveal: (target: EditorSelection) => void };
+export type Point = { x: number; y: number };
 
-const DEVICE_LABEL: Record<PreviewDevice, string> = {
-  desktop: 'Fit width',
-  tablet: '820 px',
-  mobile: '390 px',
-};
-
-export function PreviewFrame({
-  project,
-  pageId,
-  device,
-  onDevice,
-  selection,
-  onSelect,
-  onReorderComponent,
-  onReorderSection,
-  onReorderCard,
-  onMessage,
-}: PreviewFrameProps) {
+export function PreviewFrame(props: PreviewFrameProps) {
+  const { project, pageId, device, onDevice, selection } = props;
+  const latest = useRef(props);
+  useLayoutEffect(() => { latest.current = props; });
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const [doc, setDoc] = useState<Document>();
+  const [frozen, setFrozen] = useState<SiteProject>();
+  const [bar, setBar] = useState<Point>();
+  const [gap, setGap] = useState<(Point & { target: EditorSelection })>();
+  const editing = useRef<HTMLElement | null>(null);
+  const scroll = useRef({ pageId, y: 0 });
   const dragRef = useRef<
     | { kind: 'component'; sectionId: string; fromIndex: number }
     | { kind: 'section'; fromIndex: number }
     | { kind: 'card'; sectionId: string; componentId: string; fromIndex: number }
     | null
   >(null);
-  const page = project.pages.find((candidate) => candidate.id === pageId) ?? project.pages[0];
 
-  const html = useMemo(
-    () =>
-      renderHtmlShell(
-        project,
-        page,
-        renderPage(project, page, {
-          sanitize: sanitizeBrowserHtml,
-          publicOnly: false,
-          editable: true,
-        }),
-      ),
-    [page, project],
-  );
+  // Freeze only the projection. Each input still reaches history and recovery.
+  const visible = frozen ?? project;
+  const html = useMemo(() => {
+    const page = visible.pages.find(p => p.id === pageId) ?? visible.pages[0];
+    return renderHtmlShell(visible, page, renderPage(visible, page, {
+      sanitize: sanitizeBrowserHtml, publicOnly: false, editable: true,
+    }), true);
+  }, [visible, pageId]);
 
-  const markSelection = useCallback(() => {
-    const doc = frameRef.current?.contentDocument;
-    if (!doc) return;
-    doc.querySelectorAll('.rhizomaybor-editor-active').forEach((element) => {
-      element.classList.remove('rhizomaybor-editor-active');
-    });
-    if (selection.kind === 'none') return;
-    const id =
-      selection.kind === 'component'
-        ? selection.componentId
-        : selection.kind === 'section'
-          ? selection.sectionId
-          : selection.kind === 'navigation'
-            ? selection.navigationItemId
-            : '';
-    if (!id) return;
-    doc.querySelector(`[data-editor-id="${CSS.escape(id)}"]`)?.classList.add('rhizomaybor-editor-active');
-  }, [selection]);
+  const selectionBar = useCallback((force = false) => {
+    const el = editing.current;
+    const range = el?.ownerDocument.getSelection();
+    if (!el || el.contentEditable !== 'true' || !range?.rangeCount || (!force && range.isCollapsed)) {
+      setBar(undefined);
+      return;
+    }
+    const rect = range.getRangeAt(0).getBoundingClientRect();
+    const frame = frameRef.current!.getBoundingClientRect();
+    setBar({ x: Math.max(6, Math.min(innerWidth - 292, frame.left + rect.left - 40)),
+      y: Math.max(6, Math.min(innerHeight - 52, frame.top + rect.top - 50)) });
+  }, []);
 
-  useEffect(() => {
-    markSelection();
-  }, [markSelection]);
-
-  const attachInteractions = useCallback(() => {
-    const doc = frameRef.current?.contentDocument;
-    if (!doc) return;
-
-    const click = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
-      const anchor = target.closest('a');
-      if (anchor) event.preventDefault();
-      const component = target.closest<HTMLElement>('[data-editor-kind="component"]');
-      if (component) {
-        const section = component.closest<HTMLElement>('[data-editor-kind="section"]');
-        if (component.dataset.editorId && section?.dataset.editorId) {
-          onSelect({
-            kind: 'component',
-            pageId,
-            sectionId: section.dataset.editorId,
-            componentId: component.dataset.editorId,
-          });
-          return;
-        }
+  const edit = useCallback((target: ComponentTarget, format = false) => {
+    const { project, onSelect, onInput } = latest.current;
+    const component = project.pages.find(p => p.id === target.pageId)?.sections.find(s => s.id === target.sectionId)
+      ?.components.find(c => c.id === target.componentId);
+    const field = component && inlineField(project, component, target);
+    const el = doc && field && selectedNode(doc, target)?.querySelector<HTMLElement>(field.selector);
+    if (!field || !el || !doc || editing.current === el) return;
+    onSelect(target);
+    setFrozen(project);
+    setGap(undefined);
+    editing.current = el;
+    const group = generateId('edit');
+    let composing = false;
+    const read = () => field.rich ? sanitizeBrowserHtml(el.innerHTML) : el.innerText.replace(/[\r\n]+/g, ' ');
+    let previous = read();
+    function save() {
+      if (composing) return;
+      const next = read();
+      if (next === previous) return;
+      previous = next;
+      onInput(group, current => field!.update(current, next));
+    }
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    const draggable = [el.closest<HTMLElement>(componentSelector), el.closest<HTMLElement>(cardSelector)].filter(Boolean);
+    draggable.forEach(node => node!.draggable = false);
+    el.contentEditable = field.rich ? 'true' : 'plaintext-only';
+    el.addEventListener('input', save, options);
+    el.addEventListener('compositionstart', () => { composing = true; }, options);
+    el.addEventListener('compositionend', () => { composing = false; save(); }, options);
+    el.addEventListener('paste', event => {
+      event.preventDefault();
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      doc.execCommand('insertText', false, field.rich ? text : text.replace(/[\r\n]+/g, ' '));
+    }, options);
+    el.addEventListener('drop', event => event.preventDefault(), options);
+    el.addEventListener('keydown', event => {
+      if (composing || event.isComposing) return;
+      if (event.key === 'Escape' || (event.key === 'Enter' && (!field.rich || event.ctrlKey || event.metaKey))) {
+        event.preventDefault();
+        event.stopPropagation();
+        el.blur();
       }
-      const section = target.closest<HTMLElement>('[data-editor-kind="section"]');
-      if (section?.dataset.editorId) {
-        onSelect({ kind: 'section', pageId, sectionId: section.dataset.editorId });
-        return;
-      }
-      const navigation = target.closest<HTMLElement>('[data-editor-kind="navigation"]');
-      if (navigation?.dataset.editorId) {
-        onSelect({ kind: 'navigation', navigationItemId: navigation.dataset.editorId });
+    }, options);
+    el.addEventListener('blur', () => {
+      composing = false;
+      save();
+      controller.abort();
+      el.removeAttribute('contenteditable');
+      draggable.forEach(node => node!.draggable = true);
+      editing.current = null;
+      setBar(undefined);
+      setFrozen(undefined);
+    }, options);
+    el.focus({ preventScroll: true });
+    const sel = doc.getSelection();
+    if (format || !el.contains(sel?.anchorNode ?? null)) sel?.selectAllChildren(el);
+    if (format) selectionBar(true);
+  }, [doc, selectionBar]);
+
+  useImperativeHandle(props.handle, () => ({ edit, reveal(target) {
+    if (doc) selectedNode(doc, target)?.scrollIntoView({ block: 'nearest' });
+  } }), [doc, edit]);
+
+  useLayoutEffect(() => {
+    if (!doc) return;
+    doc.querySelectorAll('.rhizomaybor-editor-active').forEach(el => el.classList.remove('rhizomaybor-editor-active'));
+    selectedNode(doc, selection)?.classList.add('rhizomaybor-editor-active');
+  }, [doc, selection]);
+
+  useLayoutEffect(() => {
+    if (!doc) return;
+    const win = doc.defaultView!;
+    const point = (event: MouseEvent | PointerEvent) => {
+      const rect = frameRef.current!.getBoundingClientRect();
+      return { x: rect.left + event.clientX, y: rect.top + event.clientY };
+    };
+    const onSelect = (target: EditorSelection) => latest.current.onSelect(target);
+    const onReorderCard: PreviewFrameProps['onReorderCard'] = (...args) => latest.current.onReorderCard(...args);
+    const onReorderComponent: PreviewFrameProps['onReorderComponent'] = (...args) => latest.current.onReorderComponent(...args);
+    const onReorderSection: PreviewFrameProps['onReorderSection'] = (...args) => latest.current.onReorderSection(...args);
+    const onMessage: PreviewFrameProps['onMessage'] = (...args) => latest.current.onMessage(...args);
+    let timer = 0;
+    let held = false;
+    const cancel = () => window.clearTimeout(timer);
+    const context = (event: MouseEvent) => {
+      if (editing.current?.contains(event.target as Node)) return;
+      event.preventDefault();
+      cancel();
+      setGap(undefined);
+      latest.current.onContext(hitTest(event.target as HTMLElement, pageId), point(event));
+    };
+    const press = (event: PointerEvent) => {
+      cancel();
+      held = false;
+      if (event.pointerType === 'touch' && !editing.current) {
+        timer = window.setTimeout(() => { held = true; context(event); }, 520);
       }
     };
-
-    const dragstart = (event: DragEvent) => {
+    const hover = (event: PointerEvent) => {
+      cancel();
+      if (editing.current || event.pointerType === 'touch') return;
       const target = event.target as HTMLElement;
-      const card = target.closest<HTMLElement>('.card[data-card-index]');
+      const component = target.closest<HTMLElement>(componentSelector);
+      const rect = component?.getBoundingClientRect();
+      if (!rect || Math.abs(rect.bottom - event.clientY) > 20) return setGap(undefined);
+      const frame = frameRef.current!.getBoundingClientRect();
+      setGap({ target: hitTest(component!, pageId), x: frame.left + rect.width / 2 + rect.left, y: frame.top + rect.bottom });
+    };
+    const click = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (target.closest('a')) event.preventDefault();
+      if (held || editing.current?.contains(target)) return;
+      const hit = hitTest(target, pageId);
+      onSelect(hit);
+      if (event.detail === 2) latest.current.onActivate(hit);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (editing.current?.contentEditable === 'true' && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        format('createLink');
+        return;
+      }
+      if (editing.current && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return;
+      latest.current.onKey(event);
+    };
+    const track = () => {
+      scroll.current = { pageId, y: win.scrollY };
+      setGap(undefined);
+      selectionBar();
+    };
+    const showBar = () => selectionBar();
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    win.scrollTo(0, scroll.current.pageId === pageId ? scroll.current.y : 0);
+    win.addEventListener('scroll', track, options);
+    win.addEventListener('resize', track, options);
+    doc.addEventListener('pointerdown', press, options);
+    doc.addEventListener('pointermove', hover, options);
+    doc.addEventListener('pointercancel', cancel, options);
+    doc.addEventListener('pointerup', cancel, options);
+    doc.addEventListener('contextmenu', context, options);
+    doc.addEventListener('keydown', key, options);
+    doc.addEventListener('selectionchange', showBar, options);
+    const dragstart = (event: DragEvent) => {
+      if (editing.current) return;
+      const target = event.target as HTMLElement;
+      const card = target.closest<HTMLElement>(cardSelector);
       if (card) {
-        const component = card.closest<HTMLElement>('[data-editor-kind="component"]');
-        const section = card.closest<HTMLElement>('[data-editor-kind="section"]');
+        const component = card.closest<HTMLElement>(componentSelector);
+        const section = card.closest<HTMLElement>(sectionSelector);
         if (component?.dataset.editorId && section?.dataset.editorId) {
           dragRef.current = {
             kind: 'card',
@@ -140,9 +236,9 @@ export function PreviewFrame({
           return;
         }
       }
-      const component = target.closest<HTMLElement>('[data-editor-kind="component"]');
+      const component = target.closest<HTMLElement>(componentSelector);
       if (component) {
-        const section = component.closest<HTMLElement>('[data-editor-kind="section"]');
+        const section = component.closest<HTMLElement>(sectionSelector);
         const sectionInner = component.parentElement;
         if (component.dataset.editorId && section?.dataset.editorId && sectionInner) {
           dragRef.current = {
@@ -155,7 +251,7 @@ export function PreviewFrame({
           return;
         }
       }
-      const section = target.closest<HTMLElement>('[data-editor-kind="section"]');
+      const section = target.closest<HTMLElement>(sectionSelector);
       if (section?.dataset.editorId) {
         const parent = section.parentElement;
         if (parent) {
@@ -179,15 +275,15 @@ export function PreviewFrame({
       const target = event.target as HTMLElement;
 
       if (drag.kind === 'card') {
-        const card = target.closest<HTMLElement>('.card[data-card-index]');
-        const section = target.closest<HTMLElement>('[data-editor-kind="section"]');
-        const component = target.closest<HTMLElement>('[data-editor-kind="component"]');
+        const card = target.closest<HTMLElement>(cardSelector);
+        const section = target.closest<HTMLElement>(sectionSelector);
+        const component = target.closest<HTMLElement>(componentSelector);
         if (card && section?.dataset.editorId && component?.dataset.editorId === drag.componentId) {
           onReorderCard(drag.sectionId, drag.componentId, drag.fromIndex, Number(card.dataset.cardIndex));
         }
       } else if (drag.kind === 'component') {
-        const targetComponent = target.closest<HTMLElement>('[data-editor-kind="component"]');
-        const targetSection = target.closest<HTMLElement>('[data-editor-kind="section"]');
+        const targetComponent = target.closest<HTMLElement>(componentSelector);
+        const targetSection = target.closest<HTMLElement>(sectionSelector);
         if (targetComponent && targetSection?.dataset.editorId) {
           if (targetSection.dataset.editorId !== drag.sectionId) {
             onMessage('Components can only be reordered inside their permitted section.', 'error');
@@ -198,7 +294,7 @@ export function PreviewFrame({
           }
         }
       } else {
-        const targetSection = target.closest<HTMLElement>('[data-editor-kind="section"]');
+        const targetSection = target.closest<HTMLElement>(sectionSelector);
         if (targetSection?.parentElement) {
           const toIndex = Array.from(targetSection.parentElement.children).indexOf(targetSection);
           if (toIndex >= 0) onReorderSection(drag.fromIndex, toIndex);
@@ -211,55 +307,57 @@ export function PreviewFrame({
       dragRef.current = null;
     };
 
-    doc.addEventListener('click', click);
-    doc.addEventListener('dragstart', dragstart);
-    doc.addEventListener('dragover', dragover);
-    doc.addEventListener('drop', drop);
-    doc.addEventListener('dragend', dragend);
-    markSelection();
-  }, [markSelection, onMessage, onReorderCard, onReorderComponent, onReorderSection, onSelect, pageId]);
+    doc.addEventListener('click', click, options);
+    doc.addEventListener('dragstart', dragstart, options);
+    doc.addEventListener('dragover', dragover, options);
+    doc.addEventListener('drop', drop, options);
+    doc.addEventListener('dragend', dragend, options);
+return () => { cancel(); controller.abort(); };
+  }, [doc, pageId, selectionBar]);
 
-  return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-bg">
-      <div className="min-h-0 flex-1 overflow-auto p-3 md:p-5">
-        <div
-          data-testid="preview-shell"
-          data-device={device}
-          className={cn(
-            'mx-auto h-full min-h-[560px] overflow-hidden rounded-lg border border-line/80 bg-white shadow-[0_9px_32px_rgba(37,59,50,0.12)] transition-[max-width] duration-200',
-            device === 'desktop' && 'border-transparent shadow-[0_2px_14px_rgba(37,59,50,0.08)]',
-          )}
-          style={{ maxWidth: DEVICE_WIDTH[device] }}
-        >
-          <iframe
-            ref={frameRef}
-            title="Rhizomaybor visual website preview"
-            data-testid="site-preview"
-            sandbox="allow-same-origin"
-            srcDoc={html}
-            onLoad={attachInteractions}
-            className="h-full min-h-[560px] w-full border-0 bg-white"
-          />
-        </div>
-      </div>
-      <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2">
-        <div className="pointer-events-auto flex items-center gap-0.5 rounded-full border border-line/70 bg-surface/95 px-1.5 py-1 shadow-[0_9px_32px_rgba(37,59,50,0.15)]">
-          {(['desktop', 'tablet', 'mobile'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              data-testid={`device-${item}`}
-              onClick={() => onDevice(item)}
-              aria-pressed={device === item}
-              className="ed-btn h-7 rounded-full px-3 text-[12px] capitalize"
-            >
-              {item}
-            </button>
-          ))}
-          <span className="mx-1 h-4 w-px bg-line/70" aria-hidden="true" />
-          <span className="pr-2 text-[11px] tabular-nums text-faint">{DEVICE_LABEL[device]}</span>
-        </div>
-      </div>
+  function format(command: string, arg?: string) {
+    if (!doc || !editing.current) return;
+    if (command === 'createLink') {
+      const href = window.prompt('Link URL');
+      if (!href) return;
+      if (!isSafeUrl(href)) return props.onMessage('Unsupported link protocol.', 'error');
+      arg = href;
+    }
+    doc.execCommand(command, false, arg);
+    selectionBar();
+  }
+
+  const widths = { desktop: 1440, tablet: 820, mobile: 390, fit: '100%' };
+  return <div className="relative h-full overflow-auto bg-bg p-2 md:p-3"
+    onContextMenu={event => {
+      event.preventDefault();
+      props.onContext({ kind: 'page', pageId }, { x: event.clientX, y: event.clientY });
+    }}>
+    <div data-testid="preview-shell" data-device={device} className="mx-auto h-full overflow-hidden rounded-md bg-white"
+      style={{ width: widths[device] }}>
+      <iframe ref={frameRef} title="Rhizomaybor visual website preview" data-testid="site-preview"
+        sandbox="allow-same-origin" srcDoc={html} onLoad={() => setDoc(frameRef.current!.contentDocument!)}
+        className="block h-full w-full border-0" />
     </div>
-  );
+    {gap && <button className="ed-btn-primary fixed z-20 -translate-x-1/2 -translate-y-1/2 rounded-full"
+      aria-label="Insert here" style={{ left: gap.x, top: gap.y }} onClick={() => { props.onInsert(gap.target); setGap(undefined); }}>+</button>}
+    {bar && <div role="toolbar" aria-label="Text formatting" className="ed-popover fixed z-30 flex"
+      style={{ left: bar.x, top: bar.y }} onMouseDown={e => e.preventDefault()}>
+      {[
+        ['bold', 'B', 'Bold'], ['italic', 'I', 'Italic'], ['formatBlock', 'H2', 'Heading', 'h2'],
+        ['formatBlock', 'P', 'Paragraph', 'p'], ['createLink', 'Link', 'Add link'], ['unlink', '×', 'Remove link'],
+      ].map(([cmd, label, title, arg]) => <button key={title} className="ed-btn" title={title} aria-label={title} onClick={() => format(cmd, arg)}>{label}</button>)}
+    </div>}
+    <div className="ed-popover ed-dock fixed bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center">
+      {(['desktop', 'tablet', 'mobile', 'fit'] as const).map(item =>
+        <button key={item} data-testid={'device-' + item} onClick={() => onDevice(item)}
+          aria-pressed={device === item} className="ed-btn">{item === 'fit' ? 'Fit width' : item[0].toUpperCase() + item.slice(1)}</button>)}
+      <span className="mx-1 h-4 w-px bg-line" />
+      <button className="ed-btn" title="Insert (/)" aria-label="Insert" data-testid="insert" onClick={() => props.onInsert(selection)}>＋</button>
+      <button className="ed-btn" title="Properties (])" aria-label="Properties" data-testid="inspector-expand" onClick={props.onInspect}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.4"><path d="M1 5h4m3 0h7M1 11h8m3 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></svg>
+      </button>
+      <button className="ed-btn" aria-label="More actions" title="More actions (Shift+F10)" onClick={e => props.onContext(selection, { x: e.clientX, y: e.clientY })}>•••</button>
+    </div>
+  </div>;
 }

@@ -10,7 +10,9 @@
 
 [用户指南](docs/user-guide.md) · [English](README.md)
 
-![Rhizomaybor 可视化编辑器](docs/assets/editor.png)
+**v0.7.0 · Immediacy** — 双击标题或 HTML 段落即可原位编辑。右键或长按打开操作菜单，点击当前页名称查看结构，用 **＋** 插入组件，点击 **i** 搜索指引。[交互变化与验收记录](docs/immediacy.md)
+
+![Rhizomaybor 可视化编辑器](docs/assets/immediacy/desktop-01-workspace.png)
 
 ## 本地运行编辑器
 

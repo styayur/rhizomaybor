@@ -1,79 +1,66 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import pkg from '@/package.json';
 import type { SiteProject } from '@/lib/project/schema';
+import { COMPONENT_REGISTRY } from '@/lib/project/registry';
+import { validateProject } from '@/lib/project/validation';
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="border-t border-line/60 px-4 pb-3.5 pt-3 first:border-t-0">
-      <h3 className="mb-1 text-[12px] font-semibold text-ink">{title}</h3>
-      <div className="space-y-1 text-[12px] leading-relaxed text-muted">{children}</div>
-    </section>
-  );
-}
+const repo = 'https://github.com/styayur/rhizomaybor';
 
 export function EditorInfoPanel({ project, onClose }: { project: SiteProject; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-
+  const ref = useRef<HTMLDialogElement>(null);
+  const [query, search] = useState('');
+  const [category, choose] = useState('');
+  const report = validateProject(project);
+  const sections = [
+    ['Quick start', 'Double-click the main title to write. Click outside to finish. Use ＋ to insert a block, Preview to review and Export to save a project or publish a website.'],
+    ['Canvas controls', 'Select a block, then use •••, right-click or touch and hold. Double-click supported HTML to write and select words to format them. Paste inserts plain text. Use Edit source for preserved HTML and Markdown. The sliders open properties. The moon or sun changes only editor appearance.'],
+    ['Shortcuts', 'Ctrl or Cmd + S saves. Ctrl or Cmd + Z undoes. Shift + Ctrl or Cmd + Z and Ctrl or Cmd + Y redo. In a text field, use native undo. Ctrl or Cmd + B and I format rich text. Ctrl or Cmd + K links selected text. Enter finishes a title. Ctrl or Cmd + Enter finishes a paragraph.',
+      '[ opens page structure. ] opens properties. / inserts. ? opens this guide. Shift + F10 opens actions. Use ↑ ↓ Home End to navigate, Enter or Space to choose, Esc to close or finish editing.'],
+    ['Components', ...COMPONENT_REGISTRY.map(c => c.label + ' — ' + c.description)],
+    ['Pages and layout', 'Open the current page name to search, create, duplicate or delete pages. Settings changes the title, path and publication status. New pages and sections start as drafts. Check links after changing paths.',
+      'Select a section and choose Layout & style. Available components follow its layout and capacity. Drag within a section or use Move up and Move down. Drag cards inside a grid. Choose Site theme to style the website.'],
+    ['Saving and recovery', 'Open the project name to import JSON or an editable 7z archive. Save downloads JSON in the browser or writes to your chosen desktop folder. Content holds local documents and assets. Publish assets explicitly.',
+      'Unsaved edits have a local IndexedDB recovery copy. After a restart choose Restore to resume or Discard to remove it. Save a file before clearing browser storage or switching projects.'],
+    ['Export formats', 'Save Project creates a portable 7z with sources, drafts and private material. Keep it private. Publish Website creates a standalone ZIP or 7z containing published records only. Extract and serve its root. Preview includes non-public content. MDX components are not executed.'],
+    ['Diagnostics', project.pages.length + ' pages · ' + project.contentDocuments.length + ' documents · ' + project.assets.length + ' assets',
+      'Schema ' + project.schemaVersion + ' · ' + report.errors.length + ' errors · ' + report.warnings.length + ' warnings',
+      ...[...report.errors, ...report.warnings].map(issue => issue.path + ' — ' + issue.message)],
+    ['About', 'Rhizomaybor v' + pkg.version + ' · Immediacy · MPL-2.0', 'Repository, user guide, license and changelog'],
+  ];
   useEffect(() => {
-    const onDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) onClose();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label="About this editor"
-      className="ed-popover ed-enter absolute right-3 top-12 z-[85] max-h-[calc(100dvh-64px)] w-[min(380px,calc(100vw-24px))] overflow-auto overscroll-contain"
-    >
-      <Section title={`Rhizomaybor v${pkg.version}`}>
-        <p>
-          Project format: schema {project.schemaVersion}, manifest v1.0.0. Your work is a portable
-          <span className="font-mono text-[11px]"> .rhizomaybor </span>
-          project — pages, content documents, assets and theme live in one file plan.
-        </p>
-      </Section>
-      <Section title="Saving and recovery">
-        <p>
-          Edits are kept in this browser automatically; after an interrupted session the editor offers to
-          restore them. Save writes the project file itself — to your selected folder in the desktop app, or
-          as a JSON download in the browser.
-        </p>
-      </Section>
-      <Section title="Export formats">
-        <p>
-          Save Project (.7z) round-trips everything, including drafts and private notes. Publish Website
-          (ZIP or 7z) carries only Published records, built from the same file plan with content scripts
-          sanitized. Both containers come from the bundled 7-Zip WASM build.
-        </p>
-      </Section>
-      <Section title="Shortcuts">
-        <p>Ctrl+Z undo · Ctrl+Shift+Z or Ctrl+Y redo · Ctrl+S save</p>
-        <p>[ toggle navigation · ] toggle inspector · Esc close panels</p>
-      </Section>
-      <Section title="Good to know">
-        <p>
-          The preview shows draft and private records while you edit; the website export publishes only
-          “Published” ones. Custom HTML structures are preserved and safest to change in source mode.
-        </p>
-        <div className="ed-links flex flex-wrap gap-x-4 pt-1">
-          <a className="text-accent underline-offset-4 hover:underline" href="https://github.com/styayur/rhizomaybor" target="_blank" rel="noreferrer">Project home</a>
-          <a className="text-accent underline-offset-4 hover:underline" href="https://github.com/styayur/rhizomaybor/blob/main/docs/user-guide.md" target="_blank" rel="noreferrer">User guide</a>
-          <a className="text-accent underline-offset-4 hover:underline" href="https://github.com/styayur/rhizomaybor/issues" target="_blank" rel="noreferrer">Report an issue</a>
-        </div>
-      </Section>
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  const results = sections.filter(([title, ...body]) => (!category || category === title) &&
+    [title, ...body].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  return <dialog ref={ref} className="ed-dialog m-auto w-[min(580px,96vw)] p-0" aria-label="Editor guide"
+    onCancel={onClose} onClick={event => { if (event.target === ref.current) onClose(); }}>
+    <div className="flex max-h-[80dvh] flex-col">
+      <div className="flex items-center gap-2 px-4 pt-3">
+        <h2 className="mr-auto font-display text-xl">Editor guide</h2>
+        <button className="ed-btn" aria-label="Close guide" onClick={onClose}>×</button>
+      </div>
+      <div className="flex gap-2 p-4">
+        <input autoFocus className="ed-input min-w-0" placeholder="Search guide" aria-label="Search guide" type="search" value={query}
+          onChange={e => { choose(''); search(e.target.value); }} />
+        <select className="ed-input min-w-0" aria-label="Guide category" value={category} onChange={e => { search(''); choose(e.target.value); }}>
+          <option value="">All topics</option>{sections.map(([title]) => <option key={title}>{title}</option>)}
+        </select>
+      </div>
+      <div key={query + category} className="space-y-4 overflow-auto overscroll-contain px-5 pb-6 text-[13px] leading-relaxed">
+        {results.map(([title, ...body]) => <section key={title} className="space-y-1">
+          <h3 className="font-semibold">{title}</h3>
+          {body.map((line, i) => <p key={i} className="break-words text-muted">{line}</p>)}
+          {title === 'About' && <div className="flex flex-wrap gap-4">
+            {Object.entries({ Repository: '', Changelog: '/blob/main/CHANGELOG.md', License: '/blob/main/LICENSE', Guide: '/blob/main/docs/user-guide.md', Issues: '/issues' }).map(([label, path]) =>
+              <a key={label} className="text-accent underline" href={repo + path} target="_blank" rel="noreferrer">{label}</a>)}
+          </div>}
+        </section>)}
+        {!results.length && <p>No matching topics.</p>}
+      </div>
     </div>
-  );
+  </dialog>;
 }

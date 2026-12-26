@@ -17,7 +17,7 @@ const VIEWPORTS = {
   phone: { width: 390, height: 844 },
 };
 
-const [outDir = 'docs/assets/lucidity', siteRoot = 'out', device = 'desktop'] = process.argv.slice(2);
+const [outDir = 'docs/assets/immediacy', siteRoot = 'out', device = 'desktop'] = process.argv.slice(2);
 if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
 
 const server = createStaticServer(siteRoot);
@@ -39,29 +39,25 @@ const openEditor = async () => {
 await openEditor();
 await shot('01-workspace');
 
-// Left navigation collapse round-trip (skipped on builds without the control).
-const collapse = page.getByTestId('left-collapse');
-if (await collapse.count()) {
-  await collapse.click();
-  await page.waitForTimeout(500);
-  await shot('02-left-collapsed');
-  await page.getByTestId('left-expand').click();
-  await page.waitForTimeout(400);
-} else {
-  await shot('02-left-collapsed-skipped-baseline');
-}
-
-// Selection-driven inspector: click a section, then a component inside the preview frame.
 const frame = page.frameLocator('[data-testid="site-preview"]');
-const section = frame.locator('[data-editor-kind="section"]').first();
-if (await section.count()) {
-  await section.click();
-  await page.waitForTimeout(300);
-  const component = frame.locator('[data-editor-kind="component"]').first();
-  if (await component.count()) await component.click();
-  await page.waitForTimeout(400);
-  await shot('03-selection-inspector');
-}
+const title = frame.locator('h1');
+await title.click({ button: 'right' });
+await page.getByRole('menu').waitFor();
+await shot('02-actions');
+await page.getByRole('menuitem', { name: 'Properties' }).click();
+await shot('03-selection-inspector');
+await page.getByTestId('inspector-collapse').click();
+await frame.locator('.hero-description p').first().dblclick();
+await page.keyboard.press('Control+a');
+await page.getByRole('toolbar', { name: 'Text formatting' }).waitFor();
+await shot('inline');
+await page.keyboard.press('Escape');
+await page.getByTestId('insert').click();
+await page.getByTestId('add-heading').waitFor();
+await shot('insert');
+await page.keyboard.press('Escape');
+await page.getByTestId('left-expand').click();
+await shot('structure');
 
 // Muya visual editor + source mode via the linked markdown content document.
 await page.getByTestId('left-content-tab').click();
@@ -77,7 +73,6 @@ if (await document0.count()) {
   await page.getByTestId('content-mode-preview').click().catch(() => {});
   await page.waitForTimeout(400);
   await shot('06-content-preview');
-  await page.keyboard.press('Escape');
   await page.getByTestId('content-mode-visual').click().catch(() => {});
   await page.getByRole('button', { name: 'Cancel', exact: true }).click().catch(() => {});
   await page.waitForTimeout(400);
@@ -89,7 +84,7 @@ if (await mobileButton.count()) {
   await mobileButton.click();
   await page.waitForTimeout(600);
   await shot('07-device-mobile');
-  await page.getByTestId('device-desktop').click();
+  await page.getByTestId('device-fit').click();
   await page.waitForTimeout(400);
 }
 
@@ -101,16 +96,16 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(400);
 
 // Dirty state + autosave text (type into a page title field through the inspector).
-await page.getByTestId('left-pages-tab').click();
+await page.getByTestId('left-expand').click();
 await page.getByTestId('page-page-home').click();
 await page.waitForTimeout(300);
 const sectionAgain = frame.locator('[data-editor-kind="section"]').first();
 if (await sectionAgain.count()) await sectionAgain.click();
 await page.waitForTimeout(300);
-await page.getByTestId('inspector-content').click().catch(() => {});
+await page.getByTestId('inspector-expand').click();
 const pageTitle = page.locator('aside input').first();
 if (await pageTitle.count()) {
-  await pageTitle.fill('Lucidity capture page');
+  await pageTitle.fill('Immediacy capture page');
   await page.waitForTimeout(1400); // recovery autosave window
   await shot('09-unsaved-autosave');
   await page.keyboard.press('Control+z');
@@ -121,13 +116,13 @@ await browser.close();
 const browser2 = await chromium.launch();
 
 const tail = async (name, run) => {
-  try { await run(); } catch (error) { console.warn(`scene ${name} failed: ${error.message.split('\n')[0]}`); }
+  await run();
 };
 
 // Recovery banner: seed the legacy localStorage key with a pending copy, then reopen (migration surfaces it).
 await tail('recovery', async () => {
   const demo = JSON.parse(fs.readFileSync(path.join(siteRoot, '..', 'examples/project/rhizomaybor.project.json'), 'utf8'));
-  demo.name = 'Lucidity seeded copy'; // fingerprint must differ from the shipped demo for the banner to surface
+  demo.name = 'Immediacy seeded copy'; // fingerprint must differ from the shipped demo for the banner to surface
   const record = { version: 1, savedAt: new Date().toISOString(), baselineFingerprint: 'capture-seed', project: demo };
   const ctx = await browser2.newContext({ viewport: VIEWPORTS[device] });
   const pg = await ctx.newPage();
@@ -149,6 +144,9 @@ for (const narrow of ['small', 'tablet', 'phone']) {
     await pg.waitForSelector('[data-testid="site-preview"]', { timeout: 30_000 });
     await pg.waitForTimeout(1200);
     await pg.screenshot({ path: path.join(outDir, `${narrow}-workspace.png`) });
+    await pg.getByTestId('editor-theme').click();
+    await pg.waitForTimeout(350);
+    await pg.screenshot({ path: path.join(outDir, narrow + '-dark.png') });
     await ctx.close();
   });
 }

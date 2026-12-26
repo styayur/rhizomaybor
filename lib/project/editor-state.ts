@@ -1,4 +1,4 @@
-import { createComponent, createProperty, createSection, COMPONENT_BY_TYPE } from './registry';
+import { SECTION_BY_TYPE, generateId, createComponent, createProperty, createSection, COMPONENT_BY_TYPE } from './registry';
 import type { Component, Page, Section, SiteProject, Theme } from './schema';
 
 export type ThemePatch = Partial<Omit<Theme, 'colors' | 'typography'>> & {
@@ -12,6 +12,7 @@ export type EditorState = {
   past: SiteProject[];
   future: SiteProject[];
   lastAction: string;
+  group?: string;
 };
 
 export type EditorAction =
@@ -19,7 +20,7 @@ export type EditorAction =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'markSaved'; project?: SiteProject }
-  | { type: 'update-project'; updater: (project: SiteProject) => SiteProject; label: string };
+  | { type: 'update-project'; updater: (project: SiteProject) => SiteProject; label: string; group?: string };
 
 const HISTORY_LIMIT = 100;
 
@@ -65,7 +66,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       project: structuredClone(previous),
       past: state.past.slice(0, -1),
       future: [structuredClone(state.project), ...state.future].slice(0, HISTORY_LIMIT),
-      lastAction: 'undo',
+      lastAction: 'undo', group: undefined,
     };
   }
 
@@ -77,7 +78,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       project: structuredClone(next),
       past: [...state.past, structuredClone(state.project)].slice(-HISTORY_LIMIT),
       future: state.future.slice(1),
-      lastAction: 'redo',
+      lastAction: 'redo', group: undefined,
     };
   }
 
@@ -95,7 +96,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     const saved = structuredClone(action.project ?? state.project);
     return {
       ...state,
-      project: saved,
+      group: undefined,
       baseline: structuredClone(saved),
       lastAction: 'saved project',
     };
@@ -106,7 +107,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   return {
     ...state,
     project: setProject(next, action.label),
-    past: [...state.past, structuredClone(state.project)].slice(-HISTORY_LIMIT),
+    group: action.group,
+    past: action.group && state.group === action.group ? state.past : [...state.past, state.project].slice(-HISTORY_LIMIT),
     future: [],
     lastAction: action.label,
   };
@@ -194,7 +196,7 @@ export function addComponent(
 ): { project: SiteProject; componentId?: string } {
   const page = findPage(project, pageId);
   const section = page && findSection(page, sectionId);
-  if (!page || !section) return { project };
+  if (!page || !section || !hasRoom(section)) return { project };
   const component = createComponent(type);
   const definition = COMPONENT_BY_TYPE.get(type);
   if (!definition?.allowedLayouts.includes(section.layout)) return { project };
@@ -329,7 +331,12 @@ export function updateTheme(project: SiteProject, patch: ThemePatch): SiteProjec
 
 export function updatePage(project: SiteProject, pageId: string, patch: Partial<Page>): SiteProject {
   const page = findPage(project, pageId);
-  return page ? replacePage(project, { ...page, ...patch, id: page.id, sections: patch.sections ?? page.sections }) : project;
+  if (!page) return project;
+  const next = replacePage(project, { ...page, ...patch, id: page.id, sections: patch.sections ?? page.sections });
+  if (!patch.slug || patch.slug === page.slug) return next;
+  const items = project.navigation.items.map(item => item.pageId === pageId
+    ? { ...item, href: patch.slug! } : item);
+  return { ...next, navigation: { ...project.navigation, items } };
 }
 
 export function updateContentDocument(
@@ -372,3 +379,30 @@ export function addContentDocument(project: SiteProject, title = 'Untitled docum
   };
 }
 
+export function hasRoom(section: Section) {
+  return section.components.length < (SECTION_BY_TYPE.get(section.type)?.maxComponents ?? 0);
+}
+
+export function cloneComponent(source: Component) {
+  const component = structuredClone(source);
+  component.id = generateId(component.type);
+  for (const prop of Object.values(component.props)) prop.id = generateId('prop');
+  const items = component.props.items?.value;
+  if (component.type === 'cardGrid' && Array.isArray(items)) {
+    for (const card of items) if (card && typeof card === 'object') card.id = generateId('card');
+  }
+  return component;
+}
+
+export function createPage(project: SiteProject, source?: Page): Page {
+  const id = generateId('page');
+  return {
+    ...source,
+    id, title: source ? (source.title.slice(0, 193) + ' (copy)') : 'New page',
+    slug: '/' + id + '/', status: 'draft', order: project.pages.length,
+    description: source?.description ?? '', seo: source?.seo ?? { noIndex: false },
+    sections: source ? source.sections.map(section => ({
+      ...section, id: generateId('section'), components: section.components.map(cloneComponent),
+    })) : [createSection()],
+  };
+}

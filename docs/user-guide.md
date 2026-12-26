@@ -10,7 +10,7 @@ npm run dev
 
 Open `http://localhost:3000/editor/`.
 
-The initial project is the generated Rhizomaybor demo. Use **Import** to open a project JSON or project `.7z` archive.
+The initial project is the generated Rhizomaybor demo. Open the project name and choose **Import** to open a project JSON or project `.7z` archive.
 
 ## Workspace appearance
 
@@ -18,13 +18,17 @@ The editor chrome defaults to a light paper appearance and is independent from t
 
 ## Select and edit
 
-Click a title, paragraph, card, image, button or navigation label in the live preview. The inspector opens the registered properties for that component.
+Click to select. Double-click a heading, button label, card title or supported HTML paragraph to edit it in place. Select words in rich text for bold, italic, heading, paragraph and link controls. Paste inserts plain text. Click outside or press Esc to finish. A completed session is one project undo step.
+
+Right-click, touch and hold, press Shift+F10 or use **•••** in the bottom dock for actions on the selection. Use the sliders for detailed properties. Open the current page name for search, page actions, structure, documents and local assets. Both drawers float over the canvas.
+
+Choose **New** or **Duplicate** in the page drawer to create a draft. **Settings** changes its title, path and visibility. A path must be unique and use lowercase letters, digits, hyphens and slashes. Changing it updates navigation entries bound to the page ID. Deleting a page also removes these entries. Review manually authored links separately.
 
 The preview does not become the project. Selection attaches model IDs to rendered elements; edits update the `SiteProject` JSON.
 
 ## Edit rich content
 
-Use **Content** in the left sidebar to open a content document, or select a rich-text component and choose **Edit rich content**.
+Open the page drawer and use **Content** to open a content document, or select a rich-text component and choose **Edit rich content**.
 
 Three modes are available:
 
@@ -36,7 +40,9 @@ Unknown HTML is reported before visual editing. Source mode remains the authorit
 
 ## Layout editing
 
-Select a section to change its permitted layout and variant. Components offered in the palette are filtered from the registry using the current layout.
+Select a section and open **Layout & style**. Use **＋**, **/** or **Insert before/after** to choose a component. Search by name, filter by category and check the destination and position. Only compatible components are available. Create another section when capacity is reached.
+
+Double-click an image to replace it. Use the image properties to set width, crop, alternate text and link. Files imported from your device start as drafts. Change asset visibility in **Content** before publishing. Removing an image from a component keeps the asset available to other components.
 
 Drag components inside a section to reorder them. Drag cards inside a card grid to reorder cards. Cross-section component drops are rejected when the target layout does not support the component.
 
@@ -54,7 +60,7 @@ These are model values, not arbitrary CSS overrides.
 
 ## Responsive preview
 
-Use the Desktop, Tablet and Mobile pill floating at the bottom of the preview; it reports the resolved width (Fit width, 820 px, 390 px). The preview iframe changes width without changing the persistent layout model.
+Use the bottom dock to choose Desktop (1440 px), Tablet (820 px), Mobile (390 px) or Fit width. Wider previews scroll horizontally. The preview iframe changes width without changing the persistent layout model.
 
 ## Undo, redo and save
 
@@ -84,7 +90,10 @@ While an archive is being written the dialog reports progress and can be cancell
 
 ## Keyboard and mouse guidance
 
-- Click: select a supported item.
+- **?** opens the searchable guide and diagnostics. **/** opens the inserter.
+- **Shift+F10** opens actions. Use arrows, Home, End and Enter or Space.
+- **Ctrl/Cmd+B**, **I** and **K** with the same modifier toggle bold, italic or set a link in rich text. Enter finishes single-line editing. Ctrl/Cmd+Enter finishes a paragraph.
+- Click to select a supported item.
 - Drag: reorder within supported containers.
 - Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y: undo and redo model history.
 - Ctrl/Cmd+S: save the project.

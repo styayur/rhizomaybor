@@ -6,6 +6,7 @@ test('autosave exposes recovery after reload', async ({ page }) => {
   const frame = page.frameLocator('[data-testid="site-preview"]');
   await expect(frame.locator('h1').first()).toBeVisible();
   await frame.locator('h1').first().click();
+  await page.getByTestId('inspector-expand').click();
   const title = `Recovered title ${Date.now()}`;
   await page.getByLabel('Title').fill(title);
   await expect(page.getByText(/autosaved/)).toBeVisible({ timeout: 10_000 });
@@ -20,6 +21,7 @@ test('two editors cannot silently replace a newer recovery', async ({ page, cont
   for (const editor of [page, other]) {
     await editor.goto('/editor/');
     await editor.frameLocator('[data-testid="site-preview"]').locator('h1').first().click();
+    await editor.getByTestId('inspector-expand').click();
   }
   await page.getByLabel('Title').fill('First revision');
   await page.getByLabel('Title').fill('Latest revision');
@@ -41,6 +43,7 @@ test('legacy copy survives migration and explicit discard is durable', async ({ 
   await page.goto('/editor/');
   await expect(page.getByText(/Recovery copy of Independent/)).toBeVisible();
   await page.frameLocator('[data-testid="site-preview"]').locator('h1').first().click();
+  await page.getByTestId('inspector-expand').click();
   await page.getByLabel('Title').fill('Separate draft');
   await expect(page.getByText(/autosaved/)).toBeVisible();
   await page.reload();
@@ -58,6 +61,7 @@ test('quota failure leaves the last verified recovery in place', async ({ page }
   await page.goto('/editor/');
   const title = page.frameLocator('[data-testid="site-preview"]').locator('h1').first();
   await title.click();
+  await page.getByTestId('inspector-expand').click();
   await page.getByLabel('Title').fill('Verified draft');
   await expect(page.getByText(/autosaved/)).toBeVisible();
   await page.evaluate(() => {
