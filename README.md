@@ -10,7 +10,7 @@ An open, local-first visual publishing environment for the personal web. Arrange
 
 [User guide](docs/user-guide.md) · [简体中文](README.zh-CN.md)
 
-**v0.8.1 · Expressivity** — Build responsive layouts, move and group blocks, save linked components and start from six bilingual projects. Double-click to write. Right-click, long-press or press Shift+F10 for actions. [Layout and sharing guide](docs/user-guide.md#arrange-a-page) · [Release changes](CHANGELOG.md#081---2026-12-26)
+**v0.8.2 · Assurance** — Desktop saves keep a previous copy and detect conflicting edits. [Save and recover](docs/desktop.md#recovery) · [Release changes](CHANGELOG.md#082---2026-12-26)
 
 ![Rhizomaybor visual editor](docs/assets/expressivity.png)
 

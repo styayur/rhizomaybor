@@ -1,0 +1,134 @@
+import demo from '../../examples/project/rhizomaybor.project.json';
+import { test, expect } from '@playwright/test';
+
+test('invalid titles cannot rotate a good desktop save or its backup', async ({ page }) => {
+  const writes: string[] = [];
+  await page.exposeFunction('captureWrite', (text: string) => {
+    writes.push(text);
+  });
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        async invoke(command: string, args: { projectJson: string }) {
+          if (command === 'plugin:dialog|open') return 'C:/fictional';
+          if (command !== 'save_project') throw new Error('Unexpected IPC: ' + command);
+          await (window as unknown as { captureWrite(text: string): Promise<void> }).captureWrite(
+            args.projectJson,
+          );
+          return 'C:/fictional/.rhizomaybor/project.json';
+        },
+      },
+    });
+  });
+  await page.goto('/editor/');
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('');
+  for (const action of ['Save', 'Save to another folder', 'Build', 'Ctrl+S']) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (action === 'Ctrl+S') await page.keyboard.press('Control+s');
+      else {
+        await page.getByTestId('project-menu').click();
+        await page.getByRole('menuitem', { name: action, exact: true }).click();
+      }
+      await expect(page.locator('.editor-scope').getByRole('alert')).toContainText('pages.0.title');
+      await expect(page.getByTestId('save-project')).toContainText('Unsaved');
+      await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+      expect(writes).toEqual([]);
+    }
+  }
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('Restored title');
+  await page.getByTestId('save-project').click();
+  await expect(page.getByText(/Saved project to/)).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(JSON.parse(writes[0]).pages[0].title).toBe('Restored title');
+});
+
+test('content dialog contains keyboard focus and Escape restores a usable target', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/editor/');
+  await page.getByTestId('left-expand').click();
+  await page.getByTestId('left-content-tab').click();
+  await page.getByTestId('document-doc-post-building-a-garden').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('content-mode-source').click();
+  await dialog.locator('button').first().focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+});
+
+test('cancelling a same-ID import keeps the committed recovery copy', async ({ page }) => {
+  await page.goto('/editor/');
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('Protected notes');
+  await expect(page.getByTestId('save-project')).toContainText('autosaved');
+  const prompt = page.waitForEvent('dialog');
+  const selected = page.getByTestId('project-file-input').setInputFiles({
+    name:'other.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(demo)),
+  });
+  await (await prompt).dismiss();
+  await selected;
+  await expect(page.getByLabel('Page title')).toHaveValue('Protected notes');
+  await page.reload();
+  await page.getByRole('button',{name:'Restore'}).click();
+  await page.getByTestId('inspector-expand').click();
+  await expect(page.getByLabel('Page title')).toHaveValue('Protected notes');
+});
+
+test('a delayed save cannot rebind the folder after a newer Save As', async ({ page }) => {
+  const folders: string[] = [];
+  let finish!: () => void;
+  const hold = new Promise<void>(resolve => { finish = resolve; });
+  await page.exposeFunction('writeFolder', async (root: string) => {
+    folders.push(root);
+    if (folders.length === 1) await hold;
+    return root;
+  });
+  await page.addInitScript(() => {
+    let picker = 0;
+    Object.assign(window, {__TAURI_INTERNALS__: {
+      async invoke(command: string, {root}: {root:string}) {
+        if(command==='plugin:dialog|open') return ++picker===1?'C:/A':'C:/B';
+        if(command==='save_project') return (window as unknown as {writeFolder:(path:string)=>Promise<string>}).writeFolder(root);
+        throw Error(command);
+      }
+    }});
+  });
+  await page.goto('/editor/');
+  await page.getByTestId('save-project').click();
+  await expect.poll(()=>folders.length).toBe(1);
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('Later edit');
+  await page.getByTestId('project-menu').click();
+  await page.getByRole('menuitem',{name:'Save to another folder'}).click();
+  await expect(page.getByText('Saved project to C:/B')).toBeVisible();
+  finish();
+  await expect(page.getByText(/current folder was kept/)).toBeVisible();
+  await expect(page.getByTestId('save-project')).toHaveText('Saved');
+  await page.getByTestId('save-project').click();
+  await expect.poll(()=>folders).toEqual(['C:/A','C:/B','C:/B']);
+});
+
+test('single-character shortcuts can be disabled independently of menu access', async ({page}) => {
+  await page.goto('/editor/');
+  const guide = page.getByTestId('editor-info');
+  const close = page.getByRole('button', { name: 'Close guide' });
+  const keys = page.getByRole('checkbox', { name: /single-character shortcuts/ });
+  await guide.click();
+  await keys.uncheck();
+  await close.click();
+  await page.reload();
+  await page.frameLocator('iframe').locator('h1').first().waitFor();
+  await page.keyboard.press('?');
+  await expect(close).toHaveCount(0);
+  await guide.click();
+  await expect(keys).not.toBeChecked();
+  await keys.check();
+  await close.click();
+  await page.keyboard.press('?');
+  await expect(close).toBeVisible();
+});

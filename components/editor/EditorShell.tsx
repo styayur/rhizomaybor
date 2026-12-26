@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import demoRaw from '@/examples/project/rhizomaybor.project.json';
 import { siteProjectSchema, type SiteProject } from '@/lib/project/schema';
 import { transact, type EditCommand } from '@/lib/project/commands';
@@ -32,7 +32,6 @@ import { EditorInfoPanel } from './EditorInfoPanel';
 import { cn } from '@/lib/utils';
 
 const DEMO_PROJECT = siteProjectSchema.parse(demoRaw);
-const DESKTOP_ROOT_KEY = 'rhizomaybor.desktopRoot';
 const EDITOR_THEME_KEY = 'rhizomaybor.editor.theme';
 
 type ContentTarget =
@@ -64,7 +63,7 @@ export function EditorShell() {
   const [selection, focusSelection] = useState<EditorSelection>({ kind: 'page', pageId });
   const setSelection=(target:EditorSelection)=>{
     focusSelection(target);
-    setBatch([]);
+    setBatch(previous => previous.length ? [] : previous);
   };
   const [device, setDevice] = useState<PreviewDevice>('fit');
   const [panel, setPanel] = useState<{kind:'templates'} | {kind:'move'; id:string} | { kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
@@ -82,6 +81,14 @@ export function EditorShell() {
   }), []);
   const [showExport, setShowExport] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
+  const [singleKeys, setSingleKeys] = useState(true);
+  useEffect(() => {
+    try { setSingleKeys(localStorage.getItem('rhizomaybor.singleKeys') !== 'off'); } catch { /* optional preference */ }
+  }, []);
+  function changeSingleKeys(enabled: boolean) {
+    setSingleKeys(enabled);
+    try { localStorage.setItem('rhizomaybor.singleKeys', enabled ? 'on' : 'off'); } catch { /* session only */ }
+  }
   const [editorTheme, setEditorTheme] = useState<'light' | 'dark'>(() => {
     try { return window.localStorage.getItem(EDITOR_THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
   });
@@ -108,7 +115,7 @@ export function EditorShell() {
       });
       setCopies(pending);
     }).catch(recoveryError);
-    try { setDesktopRoot(localStorage.getItem(DESKTOP_ROOT_KEY)); } catch { /* optional directory hint */ }
+
     return () => { active = false; };
   }, [session, recoveryError]);
 
@@ -151,32 +158,58 @@ export function EditorShell() {
 
   const notify = useCallback((message: string, tone: 'info' | 'error' = 'info') => setToast({ message, tone }), []);
   const replaceWithHistory = useCallback((project: SiteProject, label: string) => dispatch({ type: 'replace', project, label }), []);
+  const sessionId = useRef(0);
+  const writes = useRef({ next: 0, completed: 0 });
+  const disk = useRef<{ root: string; id: string; text: string } | null>(null);
   const rememberRoot = useCallback((root: string) => {
-    localStorage.setItem(DESKTOP_ROOT_KEY, root);
     setDesktopRoot(root);
   }, []);
 
-  const save = useCallback(async () => {
+  const persist = useCallback(async (root: string, session: number, request: number) => {
+    if (request < writes.current.completed) throw Error('A newer save has already completed.');
+    if (session !== sessionId.current) throw Error('The active project changed. Choose a folder again.');
+    const project = state.project;
+    const last = disk.current;
+    const expected = last?.root === root && last.id === project.id ? last.text : undefined;
+    const path = await saveDesktopProject(root, project, expected);
+    if (session !== sessionId.current) throw Error('The previous project was saved. The active project was not changed.');
+    if (request < writes.current.completed) throw Error('A newer save is already active. The current folder was kept.');
+    writes.current.completed = request;
+    disk.current = { root, id: project.id, text: JSON.stringify(project, null, 2) };
+    rememberRoot(root);
+    dispatch({ type: 'markSaved', project });
+    return path;
+  }, [state.project, rememberRoot]);
+
+  const save = useCallback(async (asCopy = false) => {
     try {
       if (isDesktopRuntime()) {
-        const root = await resolveDesktopRoot(desktopRoot);
+        const session = sessionId.current;
+        const request = ++writes.current.next;
+        const root = await resolveDesktopRoot(asCopy ? null : desktopRoot);
         if (!root) return;
-        if (root !== desktopRoot) rememberRoot(root);
-        const saved = await saveDesktopProject(root, state.project);
-        dispatch({ type: 'markSaved', project: state.project });
+        const saved = await persist(root, session, request);
         notify(`Saved project to ${saved}`);
       } else {
-        downloadText(serializeProject(state.project), `${state.project.slug}.rhizomaybor.json`);
+        const text = serializeProject(state.project);
+        importProjectJson(text);
+        downloadText(text, `${state.project.slug}.rhizomaybor.json`);
         dispatch({ type: 'markSaved', project: state.project });
         notify('Project JSON downloaded');
       }
     } catch (caught) {
       notify(caught instanceof Error ? caught.message : String(caught), 'error');
     }
-  }, [desktopRoot, notify, rememberRoot, state.project]);
+  }, [desktopRoot, notify, persist, state.project]);
+
+  const hasEdits = useRef(dirty);
+  useLayoutEffect(() => { hasEdits.current = dirty; }, [dirty]);
+  const allowReplace = (session: number) => session === sessionId.current &&
+    (!hasEdits.current || window.confirm('Replace unsaved edits? Save first to keep your changes.'));
 
   const importFile = async (file: File) => {
     try {
+      const session = sessionId.current;
       let text: string;
       if (/\.7z$/i.test(file.name)) {
         const { extractArchive, textFromExtracted } = await import('@/lib/project/archive');
@@ -187,6 +220,9 @@ export function EditorShell() {
         text = await file.text();
       }
       const imported = importProjectJson(text);
+      if (!allowReplace(session)) return;
+      sessionId.current++; disk.current = null;
+      setDesktopRoot(null);
       const firstPage = imported.project.pages[0];
       dispatch({ type: 'replace', project: imported.project, markSaved: true, label: 'imported project' });
       setPageId(firstPage.id);
@@ -199,11 +235,15 @@ export function EditorShell() {
 
   const openDesktop = async () => {
     try {
+      const session = sessionId.current;
       const root = await chooseDesktopDirectory();
       if (!root) return;
       const text = await loadDesktopProject(root);
-      rememberRoot(root);
       const imported = importProjectJson(text);
+      if (!allowReplace(session)) return;
+      sessionId.current++;
+      disk.current = { root, id: imported.project.id, text };
+      rememberRoot(root);
       const firstPage = imported.project.pages[0];
       dispatch({ type: 'replace', project: imported.project, markSaved: true, label: 'opened desktop project' });
       setPageId(firstPage.id);
@@ -320,10 +360,11 @@ export function EditorShell() {
       return;
     }
     try {
+      const session = sessionId.current;
+      const request = ++writes.current.next;
       const root = await resolveDesktopRoot(desktopRoot);
       if (!root) return;
-      if (root !== desktopRoot) rememberRoot(root);
-      await saveDesktopProject(root, state.project);
+      await persist(root, session, request);
       const plan = await createExportPlan(state.project, 'website', sanitizeBrowserHtml);
       const written = await writeDesktopFiles(root, plan.files.map((file) => ({ ...file, path: `dist/${file.path}` })));
       notify(`Built ${written.length} website files in the selected project directory`);
@@ -350,9 +391,9 @@ export function EditorShell() {
 
 const project = state.project;
   const page = project.pages.find(p => p.id === pageId) ?? project.pages[0];
-  const selected=selection.kind==='component'
+  const selected=useMemo(()=>selection.kind==='component'
     ? (batch.includes(selection.componentId)?batch:[selection.componentId])
-    : selection.kind==='section'?[selection.sectionId]:[];
+    : selection.kind==='section'?[selection.sectionId]:[], [batch, selection]);
   function apply(command:EditCommand) {
     const result=transact(project,page.id,command);
     if (!result.ok) {notify(result.error,'error');return false;}
@@ -435,6 +476,7 @@ const project = state.project;
     add('save', 'Save', () => void save());
     add('import', 'Import', () => importInput.current?.click());
     if (isDesktopRuntime()) {
+      add('saveAs', 'Save to another folder', () => void save(true));
       add('folder', 'Open folder', () => void openDesktop());
       add('build', 'Build', () => void buildSite());
     }
@@ -510,8 +552,9 @@ const project = state.project;
   function changeProperty(sectionId: string, componentId: string, key: string, value: unknown) {
     dispatch({ type: 'update-project', label: 'updated ' + key, updater: p => updateComponentProperty(p, pageId, sectionId, componentId, key, value) });
   }
-  const commands = actions(selection);
-  const run = (id: string, target = selection) => (target === selection ? commands : actions(target))[id]?.run();
+  // Tree traversal and action availability are only needed by menus and commands.
+  const commands = menu ? actions(selection) : undefined;
+  const run = (id: string, target = selection) => (target === selection && commands ? commands : actions(target))[id]?.run();
   const context = (target: EditorSelection, point: Point) => {
     setPanel(null);
     if(target.kind==='component' && batch.includes(target.componentId)) focusSelection(target);else setSelection(target);
@@ -521,7 +564,7 @@ const project = state.project;
     const available = actions(target);
     (available.edit ?? available.replace ?? available.content ?? available.properties).run();
   };
-  const menuIds = menu?.kind === 'project' ? ['save', 'import', 'templates', 'folder', 'build', 'info']
+  const menuIds = menu?.kind === 'project' ? ['save', 'saveAs', 'import', 'templates', 'folder', 'build', 'info']
     : selection.kind === 'component' ? ['edit','format','link','h2','h3','h4','content','source','replace','size','alt','detach','properties','layout','inside','before','after','copy','moveTo','up','down','group','ungroup','delete']
     : selection.kind === 'navigation' ? ['properties', 'tree', 'preview']
     : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
@@ -547,6 +590,7 @@ const project = state.project;
     if (menu) return;
     if (mod && key==='g' && selection.kind==='component') {event.preventDefault();run(event.shiftKey?'ungroup':'group');return;}
     if (event.altKey && key==='m' && selection.kind==='component') {event.preventDefault();run('moveTo');return;}
+    if (!mod && !singleKeys) return;
     const id = mod ? ({ s: 'save', z: event.shiftKey ? 'redo' : 'undo', y: 'redo' }[key])
       : ({ '[': 'tree', ']': 'properties', '/': 'insert', '?': 'info' }[key]);
     if (id && !event.altKey) {
@@ -555,14 +599,17 @@ const project = state.project;
       else run(id);
     }
   };
+  const currentKey = useRef(keydown);
+  useLayoutEffect(() => { currentKey.current = keydown; });
   useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => currentKey.current(event);
     const dismiss = (e: PointerEvent) => {
       if (!(e.target as Element).closest('[role=menu], [data-testid=project-menu]')) setMenu(null);
     };
-    window.addEventListener('keydown', keydown);
+    window.addEventListener('keydown', handleKey);
     window.addEventListener('pointerdown', dismiss);
-    return () => { window.removeEventListener('keydown', keydown); window.removeEventListener('pointerdown', dismiss); };
-  });
+    return () => { window.removeEventListener('keydown', handleKey); window.removeEventListener('pointerdown', dismiss); };
+  }, []);
 
   return (
     <div className={cn('editor-scope relative flex h-screen flex-col overflow-hidden bg-bg text-ink', editorTheme === 'dark' && 'is-dark')} style={{ height: '100dvh' }}>
@@ -571,7 +618,7 @@ const project = state.project;
           onClick={e => { const rect = e.currentTarget.getBoundingClientRect(); setPanel(null); setMenu(menu ? null : { kind: 'project', point: { x: rect.left, y: rect.bottom + 4 } }); }}>
           <span className="truncate">{project.name}</span>⌄
         </button>
-        <button data-testid="save-project" title="Save (Ctrl+S)" aria-label="Save" onClick={() => run('save')} className="ed-btn px-1 text-xs">
+        <button data-testid="save-project" title="Save (Ctrl+S)" aria-label={dirty ? (autosavedAt ? "Unsaved · autosaved " + autosavedAt + " · Save" : "Unsaved · Save") : "Saved · Save"} onClick={() => run('save')} className="ed-btn px-1 text-xs">
           <span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-500' : 'bg-emerald-600/70')} />
           {dirty ? (autosavedAt ? 'Unsaved · autosaved ' + autosavedAt : 'Unsaved') : 'Saved'}
         </button>
@@ -599,11 +646,11 @@ const project = state.project;
             <span className="grid h-[17px] w-[17px] place-items-center rounded-full border border-current font-display text-[11px] leading-none" aria-hidden="true">i</span>
           </IconButton>
         </div>
-        <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={(event) => event.target.files?.[0] && void importFile(event.target.files[0])} />
+        <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={event => { const file = event.target.files?.[0]; event.target.value=''; if (file) void importFile(file); }} />
       </header>
 
       <div className="relative flex min-h-0 flex-1">
-{menu && <ActionMenu items={menuIds.map(id => commands[id]).filter(Boolean)} point={menu.point} close={() => setMenu(null)} />}
+{menu && commands && <ActionMenu items={menuIds.map(id => commands[id]).filter(Boolean)} point={menu.point} close={() => setMenu(null)} />}
         {panel?.kind === 'tree' && <StructurePanel project={project} pageId={page.id} selection={selection} onPage={openPage}
           onSelect={target => { setSelection(target); canvas.current?.reveal(target); }} run={run}
           onAddSection={addSectionToPage} onOpenDocument={openDocument} onAddDocument={addDocument}
@@ -612,6 +659,7 @@ const project = state.project;
           }, 'changed asset visibility')} onCollapse={close} />}
         {panel?.kind==='templates' && <TemplatePicker close={close} choose={next=>{
           if(dirty&&!window.confirm('Start a new project? Undo can restore your previous project.'))return;
+          sessionId.current++; disk.current = null;
           setDesktopRoot(null);
           replaceWithHistory(next,'created from template');
           openPage(next.pages[0].id);
@@ -636,12 +684,12 @@ const project = state.project;
           project={project} baseline={state.baseline} selection={selection} onSelect={setSelection} onComponentProperty={changeProperty}
           onImage={file => { if (selection.kind === 'component' && file.type.startsWith('image/')) void importAssets([file], selection); }}
           onComponentSettings={(sectionId, componentId, patch) => dispatch({ type: 'update-project', label: 'updated component settings', updater: (project) => updateComponentSettings(project, pageId, sectionId, componentId, patch) })} onSection={(sectionId, patch) => dispatch({ type: 'update-project', label: 'updated section', updater: (project) => updateSection(project, pageId, sectionId, patch) })} onPage={(id, patch) => dispatch({ type: 'update-project', label: 'updated page', updater: (project) => updatePage(project, id, patch) })} onNavigation={(id, patch) => dispatch({ type: 'update-project', label: 'updated navigation', updater: (project) => ({ ...project, navigation: { ...project.navigation, items: project.navigation.items.map((item) => item.id === id ? { ...item, ...patch } : item) } }) })} onTheme={(patch: ThemePatch) => dispatch({ type: 'update-project', label: 'updated theme', updater: (project) => updateTheme(project, patch) })} onDeleteComponent={() => run('delete')} onDeleteSection={() => run('delete')} onOpenContent={openComponentContent} onCollapse={close} />}
-        {recovery && <div className="ed-enter absolute inset-x-4 top-3 z-[80] mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line border-l-4 border-l-amber-500 bg-surface px-4 py-3 shadow-[0_9px_32px_rgba(37,59,50,0.15)]"><div className="min-w-0 flex-1 basis-64"><p className="text-sm text-ink">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ed-btn-primary" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="ed-btn border border-line/70" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
+        {recovery && <div className="ed-enter absolute inset-x-4 top-3 z-[80] mx-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line border-l-4 border-l-amber-500 bg-surface px-4 py-3 shadow-[0_9px_32px_rgba(37,59,50,0.15)]"><div className="min-w-0 flex-1 basis-64"><p className="text-sm text-ink">Recovered unsaved edits from {new Date(recovery.savedAt).toLocaleString()}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted">Recovery copy of {recovery.project.name} ({recovery.project.id}). Restore replaces the current view. {copies?.length} pending.</p></div><button type="button" className="ed-btn-primary" onClick={() => { if (dirty && !window.confirm('Replace current edits with the recovery copy?')) return; session.accept(recovery); sessionId.current++; disk.current = null; setDesktopRoot(null); dispatch({ type: 'replace', project: recovery.project, label: 'recovered autosave' }); setPageId(recovery.project.pages[0].id); setSelection({ kind: 'page', pageId: recovery.project.pages[0].id }); setCopies(rows => rows?.slice(1) ?? null); }}>Restore</button><button type="button" className="ed-btn border border-line/70" onClick={() => { void session.remove(recovery.project.id, recovery.revision).then(() => setCopies(rows => rows?.filter(row => row.revision !== recovery.revision) ?? null)).catch(recoveryError); }}>Discard</button></div>}
       </div>
 
       {contentTarget && <ContentEditor source={sourceMode} title={contentTarget.title} format={contentTarget.format} initialValue={contentTarget.initialValue} imageDocumentPath={imageDocumentPath} onApply={applyContent} onClose={() => { setContentTarget(null); setSourceMode(false); }} />}
       {showExport && <ExportDialog project={state.project} desktopRoot={desktopRoot} onRememberRoot={rememberRoot} onClose={() => setShowExport(false)} onExported={notify} />}
-      {showInfo && <EditorInfoPanel project={state.project} onClose={() => setShowInfo(false)} />}
+      {showInfo && <EditorInfoPanel singleKeys={singleKeys} onSingleKeys={changeSingleKeys} project={state.project} onClose={() => setShowInfo(false)} />}
       {toast && <div className={cn('ed-enter fixed bottom-20 left-1/2 z-[120] max-w-[min(92vw,560px)] -translate-x-1/2 rounded-lg px-4 py-2 text-xs leading-relaxed shadow-lg', toast.tone === 'error' ? 'border border-danger/40 bg-surface text-danger' : 'bg-[#263d37] text-white')} role={toast.tone === 'error' ? 'alert' : 'status'}>{toast.message} {toast.tone === 'error' && <button aria-label="Dismiss" onClick={() => setToast(null)}>×</button>}</div>}
     </div>
   );

@@ -85,9 +85,28 @@ function Close-EditorForTest($app) {
     if ($app.MainWindowHandle -eq [IntPtr]::Zero -or !$app.CloseMainWindow()) { throw 'Missing responsive main window' }
     if (!$app.WaitForExit(10000)) { throw 'Package did not close' }
 }
+function Get-StartupEntriesForTest {
+    foreach ($scope in 'HKCU','HKLM') {
+        foreach ($key in 'Run','RunOnce') {
+            $path = $scope + ":\Software\Microsoft\Windows\CurrentVersion\$key"
+            if (Test-Path -LiteralPath $path) {
+                $item = Get-Item -LiteralPath $path
+                foreach ($name in $item.GetValueNames()) {
+                    "$path\$name=" + $item.GetValue($name)
+                }
+            }
+        }
+    }
+}
 function Install-PackageForTest([string]$path) {
+    $prior = @(Get-StartupEntriesForTest)
     Write-Host "installer $path $((Get-FileHash $path).Hash)"
     Invoke-Setup $path "/S /D=$install"
+    $changed = @(Get-StartupEntriesForTest | Where-Object { $_ -notin $prior })
+    Write-Host "Added or modified Run/RunOnce entries $($changed.Count)"
+    if ($changed | Where-Object { $_ -match 'Rhizomaybor' -or $_.Contains($install) }) {
+        throw 'Unexpected application startup entry'
+    }
     $hash = (Get-FileHash $exe).Hash
     $expected = if ($path -eq $candidate) { $production } else { $historical }
     if ($hash -ne $expected) { throw "Installer payload mismatch. Actual $hash expected $expected" }
@@ -113,6 +132,7 @@ function Install-PackageForTest([string]$path) {
     }
 }
 function Test-Editor([string]$phase) {
+    if (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($exe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw 'Unexpected background editor' }
     $phase | Set-Content "$root\rhizomaybor.project.json" -Encoding utf8NoBOM
     $result = "$root\$phase\.rhizomaybor\project.json"
     $app = Start-Process -FilePath $probe -WindowStyle Hidden -PassThru
@@ -133,7 +153,34 @@ function Test-Editor([string]$phase) {
         Start-Sleep -Seconds 2
     }
 }
+# WebView2 150+ ignores WEBVIEW2_* on elevated hosts. Launch only the
+# installed-app test as a disposable standard user, leaving policies intact.
+$account = 'rhizo' + [guid]::NewGuid().ToString('N').Substring(0,10)
+$password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA!5') -AsPlainText -Force
+$user = New-LocalUser -Name $account -Password $password -AccountExpires (Get-Date).AddHours(2)
+$credential = [pscredential]::new("$env:COMPUTERNAME\$account", $password)
+function Grant-TestFolder([string]$dir) {
+    icacls $dir /grant "*$($user.SID.Value):(OI)(CI)M"
+    if ($LASTEXITCODE) { throw 'Cannot grant disposable user access to fixture' }
+}
+function Test-Installed([string]$phase) {
+    $out = "$root\$phase.out"
+    $err = "$root\$phase.err"
+    $arguments = @('scripts/windows-installed.mjs', $exe, $root, $phase)
+    $process = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList $arguments -WindowStyle Hidden `
+        -Credential $credential -LoadUserProfile -WorkingDirectory (Get-Location).Path -PassThru `
+        -Environment @{RUNNER_ENVIRONMENT=$env:RUNNER_ENVIRONMENT; RUNNER_TEMP=$env:RUNNER_TEMP; TEMP=$root; TMP=$root} `
+        -RedirectStandardOutput $out -RedirectStandardError $err
+    if (!$process.WaitForExit(240000)) { throw 'Installed WebView2 timeout' }
+    Get-Content $out,$err
+    if ($process.ExitCode) { throw "Installed WebView2 failed during $phase" }
+}
+try {
+Start-Service seclogon
+if (!(Get-LocalGroupMember -SID 'S-1-5-32-545' | Where-Object {$_.SID -eq $user.SID})) { Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user }
+Grant-TestFolder $root
 Install-PackageForTest $old
+Test-Installed 'upgrade-seed'
 Test-Editor 'legacy'
 Install-PackageForTest $candidate
 Test-Editor 'edit'
@@ -144,3 +191,32 @@ for ($i=0; $i -lt 50 -and (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 40
 if (Test-Path $exe) { throw 'Uninstall failed' }
 Install-PackageForTest $candidate
 Test-Editor 'read'
+# Limit the low-space experiment to a new disposable virtual volume.
+$volume = "$root\small.vhd"
+$mount = "$root\limited"
+New-Item -ItemType Directory -Path $mount | Out-Null
+@"
+create vdisk file="$volume" maximum=64 type=expandable
+select vdisk file="$volume"
+attach vdisk
+create partition primary
+format fs=ntfs quick label=RhizoTest
+assign mount="$mount"
+"@ | Set-Content "$root\volume.txt" -Encoding ascii
+diskpart /s "$root\volume.txt"
+if ($LASTEXITCODE) { throw 'Cannot prepare isolated disk space test' }
+$disk = Get-Volume -FilePath "$mount\"
+if ($disk.FileSystemLabel -ne 'RhizoTest' -or !$disk.Size -or $disk.Size -gt 64MB) { throw 'Unexpected test volume' }
+$file = [IO.File]::Create("$mount\ballast")
+try { $file.SetLength($disk.SizeRemaining - 4MB) } finally { $file.Dispose() }
+$before = (Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash
+try {
+    Grant-TestFolder $mount
+    Test-Installed 'candidate'
+} finally {
+    @("select vdisk file=`"$volume`"", 'detach vdisk') | Set-Content "$root\detach.txt" -Encoding ascii
+    diskpart /s "$root\detach.txt"
+}
+if ((Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash -ne $before) { throw 'Unrelated project modified' }
+if (Get-Process rhizomaybor-desktop -ErrorAction SilentlyContinue) { throw 'Unexpected background process' }
+} finally { Remove-LocalUser -SID $user.SID }

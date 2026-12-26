@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useImperativeHandle, useLayoutEffect, useState, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import type { SiteProject } from '@/lib/project/schema';
 import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
@@ -13,7 +14,7 @@ import { Handles } from './Handles';
 import type { ApplyEdit } from './DesignTools';
 import { generateId } from '@/lib/project/registry';
 import { isSafeUrl } from '@/lib/project/html-policy';
-import { componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, type ComponentTarget } from './inline';
+import { componentIndex, componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, type ComponentTarget } from './inline';
 
 type PreviewFrameProps = {
   project: SiteProject;
@@ -217,15 +218,19 @@ export function PreviewFrame(props: PreviewFrameProps) {
 
   useLayoutEffect(() => {
     if (!doc) return;
-    doc.querySelectorAll('.rhizomaybor-editor-active').forEach(el => el.classList.remove('rhizomaybor-editor-active'));
-    selectedNode(doc, selection)?.classList.add('rhizomaybor-editor-active');
-    if (selection.kind==='component' && props.selected.length>1) {
-      const ids=new Set(props.selected);
-      doc.querySelectorAll<HTMLElement>(componentSelector).forEach(el=>{
-        if(ids.has(el.dataset.editorId!))el.classList.add('rhizomaybor-editor-active');
-      });
+    const active = new Set<Element>();
+    const target = selectedNode(doc, selection);
+    if (target) active.add(target);
+    if (selection.kind === 'component' && props.selected.length > 1) {
+      const index = componentIndex(doc);
+      for (const id of props.selected) {
+        const node = index.get(id);
+        if (node) active.add(node);
+      }
     }
-  }, [doc, selection,props.selected]);
+    active.forEach(el => el.classList.add('rhizomaybor-editor-active'));
+    return () => active.forEach(el => el.classList.remove('rhizomaybor-editor-active'));
+  }, [doc, selection, props.selected]);
 
   useLayoutEffect(() => {
     if (!doc) return;
@@ -271,7 +276,8 @@ export function PreviewFrame(props: PreviewFrameProps) {
       if (held || editing.current?.contains(target)) return;
       const hit = hitTest(target, pageId);
       if(event.shiftKey && hit.kind==='component')return latest.current.toggle(hit);
-      onSelect(hit);
+      // Native events in the sandbox do not go through React's discrete event priority.
+      flushSync(() => onSelect(hit));
       if (event.detail === 2) latest.current.onActivate(hit);
     };
     const key = (event: KeyboardEvent) => {

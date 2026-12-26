@@ -8,7 +8,7 @@ import { validateProject } from '@/lib/project/validation';
 
 const repo = 'https://github.com/styayur/rhizomaybor';
 
-export function EditorInfoPanel({ project, onClose }: { project: SiteProject; onClose: () => void }) {
+export function EditorInfoPanel({ project, onClose, singleKeys, onSingleKeys }: { project: SiteProject; onClose: () => void; singleKeys: boolean; onSingleKeys: (value: boolean) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [query, search] = useState('');
   const [category, choose] = useState('');
@@ -27,7 +27,7 @@ export function EditorInfoPanel({ project, onClose }: { project: SiteProject; on
     ['Diagnostics', project.pages.length + ' pages · ' + project.contentDocuments.length + ' documents · ' + project.assets.length + ' assets',
       'Schema ' + project.schemaVersion + ' · ' + report.errors.length + ' errors · ' + report.warnings.length + ' warnings',
       ...[...report.errors, ...report.warnings].map(issue => issue.path + ' — ' + issue.message)],
-    ['About', 'Rhizomaybor v' + pkg.version + ' · Expressivity · MPL-2.0', 'Repository, user guide, license and changelog'],
+    ['About', 'Rhizomaybor v' + pkg.version + ' · Assurance · MPL-2.0', 'Repository, user guide, license and changelog'],
   ];
   useEffect(() => {
     const dialog = ref.current!;
@@ -54,6 +54,10 @@ export function EditorInfoPanel({ project, onClose }: { project: SiteProject; on
         {results.map(([title, ...body]) => <section key={title} className="space-y-1">
           <h3 className="font-semibold">{title}</h3>
           {body.map((line, i) => <p key={i} className="break-words text-muted">{line}</p>)}
+          {title === 'Shortcuts' && <label className="flex min-h-8 items-center gap-2">
+            <input type="checkbox" checked={singleKeys} onChange={e => onSingleKeys(e.target.checked)} />
+            Enable single-character shortcuts ([ ] / ?)
+          </label>}
           {title === 'About' && <div className="flex flex-wrap gap-4">
             {Object.entries({ Repository: '', Changelog: '/blob/main/CHANGELOG.md', License: '/blob/main/LICENSE', Guide: '/blob/main/docs/user-guide.md', Issues: '/issues' }).map(([label, path]) =>
               <a key={label} className="text-accent underline" href={repo + path} target="_blank" rel="noreferrer">{label}</a>)}
