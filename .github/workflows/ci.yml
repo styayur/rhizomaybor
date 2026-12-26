@@ -71,6 +71,7 @@ jobs:
         run: |
           mkdir -p .build/ropb
           node_modules/.bin/tsx scripts/open-publishing-benchmark.ts > .build/ropb/v1.json
+          node_modules/.bin/tsx scripts/composition-benchmark.ts
           node_modules/.bin/tsx scripts/assurance.mjs .build/ropb "$RUNNER_TEMP/compare/out"
       - name: Retain measurements including partial failures
         if: always()

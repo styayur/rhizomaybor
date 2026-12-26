@@ -127,6 +127,6 @@ Shift-click several siblings and use the project menu or Shift+F10 to open **Fra
 
 Ctrl+C and Ctrl+V copy selected siblings after another block in this project. Drag a selection together or group it with Ctrl+G and use Alt+M to change parent. Ctrl+Shift+G ungroups. Use the context menu to delete a selection in one operation.
 
-Export fragment writes a separate JSON file. Treat it as private source. Import copies independent components with fresh IDs. Transfer projects for definitions with project-specific assets or linked documents. Collection blocks query the receiving project's content. Review links, images and publication status before sharing.
+Export fragment writes a separate JSON file. Treat it as private source. Import copies independent components with fresh IDs. Use the complete project for definitions with project-specific assets or linked documents. Portable files must fit 4 MiB of UTF-8 JSON. Try the [field journal fragment](../examples/field-journal.fragment.json). Collection blocks query the receiving project's content. Review links, images and publication status before sharing.
 
 **Export page Markdown** and **Export page HTML** use the current published page and exclude unpublished sections and linked material. Markdown flattens layout, tables, formulas and responsive styling. HTML retains supported styles. Keep external files with relative links. Importing Markdown or HTML inserts one rich-text block. Project JSON and editable 7z retain the component hierarchy.
