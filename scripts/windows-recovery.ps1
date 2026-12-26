@@ -133,9 +133,34 @@ function Test-Editor([string]$phase) {
         Start-Sleep -Seconds 2
     }
 }
+# WebView2 150+ ignores WEBVIEW2_* on elevated hosts. Launch only the
+# installed-app test as a disposable standard user, leaving policies intact.
+$account = 'rhizo' + [guid]::NewGuid().ToString('N').Substring(0,10)
+$password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA!5') -AsPlainText -Force
+$user = New-LocalUser -Name $account -Password $password -AccountExpires (Get-Date).AddHours(2)
+$credential = [pscredential]::new("$env:COMPUTERNAME\$account", $password)
+function Grant-TestFolder([string]$dir) {
+    icacls $dir /grant "*$($user.SID.Value):(OI)(CI)M"
+    if ($LASTEXITCODE) { throw 'Cannot grant disposable user access to fixture' }
+}
+function Test-Installed([string]$phase) {
+    $out = "$root\$phase.out"
+    $err = "$root\$phase.err"
+    $arguments = @('scripts/windows-installed.mjs', $exe, $root, $phase)
+    $process = Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList $arguments -WindowStyle Hidden `
+        -Credential $credential -LoadUserProfile -WorkingDirectory (Get-Location).Path -PassThru `
+        -Environment @{RUNNER_ENVIRONMENT=$env:RUNNER_ENVIRONMENT; RUNNER_TEMP=$env:RUNNER_TEMP; TEMP=$root; TMP=$root} `
+        -RedirectStandardOutput $out -RedirectStandardError $err
+    if (!$process.WaitForExit(240000)) { throw 'Installed WebView2 timeout' }
+    Get-Content $out,$err
+    if ($process.ExitCode) { throw "Installed WebView2 failed during $phase" }
+}
+try {
+Start-Service seclogon
+if (!(Get-LocalGroupMember -SID 'S-1-5-32-545' | Where-Object {$_.SID -eq $user.SID})) { Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user }
+Grant-TestFolder $root
 Install-PackageForTest $old
-node scripts/windows-installed.mjs $exe $root upgrade-seed
-if ($LASTEXITCODE) { throw 'Historical WebView2 edit failed' }
+Test-Installed 'upgrade-seed'
 Test-Editor 'legacy'
 Install-PackageForTest $candidate
 Test-Editor 'edit'
@@ -166,11 +191,12 @@ $file = [IO.File]::Create("$mount\ballast")
 try { $file.SetLength($disk.SizeRemaining - 4MB) } finally { $file.Dispose() }
 $before = (Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash
 try {
-    node scripts/windows-installed.mjs $exe $root
-    if ($LASTEXITCODE) { throw 'Installed recovery verification failed' }
+    Grant-TestFolder $mount
+    Test-Installed 'candidate'
 } finally {
     @("select vdisk file=`"$volume`"", 'detach vdisk') | Set-Content "$root\detach.txt" -Encoding ascii
     diskpart /s "$root\detach.txt"
 }
 if ((Get-FileHash "$root/garden/.rhizomaybor/project.json").Hash -ne $before) { throw 'Unrelated project modified' }
 if (Get-Process rhizomaybor-desktop -ErrorAction SilentlyContinue) { throw 'Unexpected background process' }
+} finally { Remove-LocalUser -SID $user.SID }

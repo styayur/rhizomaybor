@@ -1,3 +1,4 @@
+import demo from '../../examples/project/rhizomaybor.project.json';
 import { test, expect } from '@playwright/test';
 
 test('invalid titles cannot rotate a good desktop save or its backup', async ({ page }) => {
@@ -29,7 +30,7 @@ test('invalid titles cannot rotate a good desktop save or its backup', async ({ 
         await page.getByTestId('project-menu').click();
         await page.getByRole('menuitem', { name: action, exact: true }).click();
       }
-      await expect(page.getByRole('alert')).toContainText('pages.0.title');
+      await expect(page.locator('.editor-scope').getByRole('alert')).toContainText('pages.0.title');
       await expect(page.getByTestId('save-project')).toContainText('Unsaved');
       await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
       expect(writes).toEqual([]);
@@ -58,4 +59,22 @@ test('content dialog contains keyboard focus and Escape restores a usable target
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+});
+
+test('cancelling a same-ID import keeps the committed recovery copy', async ({ page }) => {
+  await page.goto('/editor/');
+  await page.getByTestId('inspector-expand').click();
+  await page.getByLabel('Page title').fill('Protected notes');
+  await expect(page.getByTestId('save-project')).toContainText('autosaved');
+  const prompt = page.waitForEvent('dialog');
+  const selected = page.getByTestId('project-file-input').setInputFiles({
+    name:'other.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(demo)),
+  });
+  await (await prompt).dismiss();
+  await selected;
+  await expect(page.getByLabel('Page title')).toHaveValue('Protected notes');
+  await page.reload();
+  await page.getByRole('button',{name:'Restore'}).click();
+  await page.getByTestId('inspector-expand').click();
+  await expect(page.getByLabel('Page title')).toHaveValue('Protected notes');
 });
