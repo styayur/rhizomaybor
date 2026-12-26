@@ -101,7 +101,7 @@ The header shows dirty state and last autosave time. Browser autosave and recove
 **Export** offers two intents:
 
 - **Save Project** — the editable `.7z` archive, which keeps drafts and private notes and is the format Import reads back;
-- **Publish Website** — a deployable static site, as a standard `.zip` or as `.7z`, containing published content only.
+- **Publish Website** — a deployable static site, as a standard `.zip` or as `.7z`, containing published content only. From v0.8.1, embedded images referenced under `/garden-assets/` in rich content resolve to the published files in `/assets/`. Re-export older projects to repair their standalone sites.
 
 Both are validated before creation. The publishable archive omits draft/private pages, sections, documents and assets, and both website containers are built from the same file plan, so they hold identical content.
 

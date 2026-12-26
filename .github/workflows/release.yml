@@ -168,7 +168,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          name: ${{ github.ref_name == 'v0.8.0' && 'v0.8.0 — Expressivity' || github.ref_name }}
+          name: ${{ startsWith(github.ref_name, 'v0.8.') && format('{0} — Expressivity', github.ref_name) || github.ref_name }}
           make_latest: true
           files: release-files/**/*
           generate_release_notes: true

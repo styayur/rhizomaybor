@@ -275,12 +275,36 @@ export type SiteBuildResult = {
   excludedDocuments: ContentDocument[];
 };
 
+// Legacy garden documents use the Next.js public directory. Standalone sites
+// store embedded files in assets/ instead. Rewrite only parsed image sources,
+// leaving the editable text, code samples and untracked external URLs intact.
+function standaloneImages(project: SiteProject) {
+  const prefix = '/garden-assets/';
+  const paths = new Set(project.assets.filter(a => a.status === 'published' && a.dataBase64).map(a => a.path));
+  const root = project.config.basePath.split('/').filter(Boolean).map(encodeURIComponent);
+  return (src: string) => {
+    if (!src.startsWith(prefix)) return src;
+    const end = src.search(/[?#]/);
+    const name = src.slice(prefix.length, end < 0 ? undefined : end);
+    let path: string;
+    try { path = decodeURIComponent(name); } catch { return ''; }
+    if (!paths.has(path)) return '';
+    const parts = [...root, 'assets', ...path.split('/').map(encodeURIComponent)];
+    return '/' + parts.join('/') + (end < 0 ? '' : src.slice(end));
+  };
+}
+
 export async function buildStandaloneSite(
   project: SiteProject,
   sanitize: HtmlSanitizer,
 ): Promise<SiteBuildResult> {
   const files: GeneratedFile[] = [];
-  const options: RenderOptions = { sanitize, publicOnly: true, math:usesMath(project)?await loadMath():undefined };
+  const resolveImage = standaloneImages(project);
+  const options: RenderOptions = {
+    sanitize: html => sanitize(html, resolveImage),
+    publicOnly: true,
+    math: usesMath(project) ? await loadMath() : undefined,
+  };
   const publishedPages = project.pages.filter((page) => page.status === 'published');
   for (const page of publishedPages) {
     files.push({

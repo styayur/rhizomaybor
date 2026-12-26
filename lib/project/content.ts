@@ -8,7 +8,8 @@ marked.use({
   breaks: false,
 });
 
-export type HtmlSanitizer = (html: string) => string;
+export type ImageResolver = (src: string) => string;
+export type HtmlSanitizer = (html: string, resolveImage?: ImageResolver) => string;
 
 export function markdownToHtml(markdown: string): string {
   return marked.parse(markdown, { async: false }) as string;

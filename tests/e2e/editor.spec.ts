@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 
@@ -25,12 +26,16 @@ function verifyReadmeArchive(archivePath: string, mode: 'project' | 'website', r
   fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
 }
 
-async function waitForServer(url: string) {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    try { const response = await fetch(url); if (response.ok) return; } catch { /* starting */ }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+async function serveExport(root: string) {
+  const { createStaticServer } = await import('../../scripts/serve-static.mjs');
+  const server = createStaticServer(root).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    server.close();
+    throw new Error('Static server did not bind to a loopback port.');
   }
-  throw new Error(`Server did not start: ${url}`);
+  return { server, origin: 'http://127.0.0.1:' + address.port };
 }
 
 test('export dialog traps focus, closes on Escape and restores the trigger', async ({ page }) => {
@@ -142,6 +147,28 @@ test('publishes a website ZIP whose content matches the website 7z', async ({ pa
       `content differs for ${file}`,
     ).toBe(true);
   }
+  // Fetch every page of both standalone sites with no garden host present.
+  for (const root of [zipOut, sevenZipOut]) {
+    const site = await page.context().newPage();
+    const { server, origin } = await serveExport(root);
+    try {
+      let count = 0;
+      for (const file of zipFiles.filter(path => path.endsWith('.html'))) {
+        const response = await site.goto(origin + '/' + file);
+        expect(response?.status(), file).toBe(200);
+        const images = site.locator('img');
+        for (const img of await images.all()) {
+          await img.scrollIntoViewIfNeeded();
+          await expect.poll(() => img.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+          count++;
+        }
+      }
+      expect(count).toBeGreaterThan(0);
+    } finally {
+      await site.close();
+      server.close();
+    }
+  }
   const indexHtml = fs.readFileSync(path.join(zipOut, 'index.html'), 'utf8');
   expect(indexHtml).not.toContain('EXAMPLE_DRAFT_MUST_NOT_PUBLISH_9f21');
   expect(indexHtml).not.toContain('EXAMPLE_PRIVATE_MUST_NOT_PUBLISH_2d84');
@@ -228,14 +255,15 @@ test('create, edit HTML, change layout, drag, undo, save, export 7z, rebuild and
   execFileSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/build-project.ts', '--project', path.join(extractedDirectory, 'rhizomaybor.project.json'), '--output', rebuiltDirectory], { stdio: 'pipe' });
   expect(fs.readFileSync(path.join(rebuiltDirectory, 'index.html'), 'utf8')).toContain(editedTitle);
 
-  const server = spawn(process.execPath, ['scripts/serve-static.mjs', rebuiltDirectory, '4174'], { stdio: 'ignore' });
+  const { server, origin } = await serveExport(rebuiltDirectory);
+  const rebuiltPage = await context.newPage();
   try {
-    await waitForServer('http://127.0.0.1:4174/');
-    const rebuiltPage = await context.newPage();
-    await rebuiltPage.goto('http://127.0.0.1:4174/');
+    const response = await rebuiltPage.goto(origin + '/');
+    expect(response?.status()).toBe(200);
     await expect(rebuiltPage.getByRole('heading', { level: 1 })).toContainText(editedTitle);
   } finally {
-    server.kill();
+    await rebuiltPage.close();
+    server.close();
   }
 
   await page.getByTestId('open-export').click();

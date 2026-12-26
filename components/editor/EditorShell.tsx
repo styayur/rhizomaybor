@@ -71,6 +71,7 @@ export function EditorShell() {
   const [menu, setMenu] = useState<{ kind: 'context' | 'project'; point: Point } | null>(null);
   const [sourceMode, setSourceMode] = useState(false);
   const canvas = useRef<CanvasHandle>(null);
+  const canvasRegion = useRef<HTMLElement>(null);
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'error' } | null>(null);
   const [contentTarget, setContentTarget] = useState<ContentTarget | null>(null);
   const [session] = useState(() => new RecoverySession());
@@ -527,7 +528,13 @@ const project = state.project;
 
   const keydown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || showExport || showInfo || contentTarget) return;
-    if (event.key === 'Escape') { close(); document.querySelector<HTMLIFrameElement>('[data-testid="site-preview"]')?.focus(); return; }
+    if (event.key === 'Escape') {
+      close();
+      // The preview document can be between reloads after a property change.
+      // Keep keyboard commands available on the stable canvas while it loads.
+      canvasRegion.current?.focus({ preventScroll: true });
+      return;
+    }
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     const field = (event.target as HTMLElement)?.closest?.('textarea,input,select,[contenteditable]');
@@ -616,7 +623,7 @@ const project = state.project;
             const target={parent:at.sectionId,index:at.index};
             if (apply(type.startsWith('shared:')?{op:'instance',definition:type.slice(7),...target}:{op:'insert',type,...target}))close();
           }} />}
-        <main className="min-w-0 flex-1">
+        <main ref={canvasRegion} tabIndex={-1} aria-label="Editor canvas" className="min-w-0 flex-1">
           <PreviewFrame handle={canvas} project={project} pageId={page.id} device={device} onDevice={setDevice} selected={selected} toggle={toggle} apply={apply} at={at}
             selection={selection} onSelect={select} onContext={context} onKey={keydown} onActivate={activate} onSource={openComponentContent}
             onInput={(group, updater) => dispatch({ type: 'update-project', group, updater, label: 'edited in place' })}

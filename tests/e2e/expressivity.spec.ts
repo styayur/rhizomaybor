@@ -124,7 +124,9 @@ test('G07 G09 G10 multi-edit, group, shared field, insertion, detach and ungroup
   await expect(f.getByText('A living pair')).toHaveCount(2);
   await page.getByRole('button', { name: 'Detach', exact: true }).click();
   await page.keyboard.press('Escape');
+  // No wait between commands: Detach replaces the preview document.
   await page.keyboard.press('Control+Shift+g');
+  await expect(page.getByRole('main', { name: 'Editor canvas' })).toBeFocused();
   await expect(group).toHaveCount(1);
   await expect(f.getByText('A living pair')).toHaveCount(2);
 });
