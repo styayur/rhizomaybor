@@ -39,7 +39,7 @@
   --surface: 18 21 26;     /* raised panels                             */
   --ink: 229 231 235;      /* primary text #E5E7EB                      */
   --muted: 156 163 175;    /* secondary text #9CA3AF                    */
-  --faint: 144 152 164;    /* tiny labels, captions                     */
+  --faint: 105 112 122;    /* tiny labels, captions                     */
   --line: 41 46 54;        /* hairline borders                          */
   --accent: 125 211 252;   /* #7DD3FC — a pale sky                      */
   --accent-soft: 16 33 45; /* tinted chip background                    */
@@ -297,7 +297,7 @@
   --panel: 255 255 255;       /* white inputs                             */
   --ink: 36 54 50;            /* #243632                                  */
   --muted: 85 103 96;         /* #556760                                  */
-  --faint: 92 109 101;       /* quiet metadata                           */
+  --faint: 82 100 92;       /* quiet metadata                           */
   --line: 197 205 198;        /* #c5cdc6 — only where borders are semantic */
   --accent: 49 91 80;         /* #315b50                                  */
   --accent-soft: 220 232 224; /* #dce8e0 — hover / current fill           */
@@ -317,7 +317,7 @@
   --panel: 24 28 34;
   --ink: 229 231 235;
   --muted: 156 163 175;
-  --faint: 105 112 122;
+  --faint: 144 152 164;
   --line: 41 46 54;
   --accent: 125 211 252;
   --accent-soft: 16 33 45;
