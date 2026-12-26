@@ -85,9 +85,28 @@ function Close-EditorForTest($app) {
     if ($app.MainWindowHandle -eq [IntPtr]::Zero -or !$app.CloseMainWindow()) { throw 'Missing responsive main window' }
     if (!$app.WaitForExit(10000)) { throw 'Package did not close' }
 }
+function Get-StartupEntriesForTest {
+    foreach ($scope in 'HKCU','HKLM') {
+        foreach ($key in 'Run','RunOnce') {
+            $path = $scope + ":\Software\Microsoft\Windows\CurrentVersion\$key"
+            if (Test-Path -LiteralPath $path) {
+                $item = Get-Item -LiteralPath $path
+                foreach ($name in $item.GetValueNames()) {
+                    "$path\$name=" + $item.GetValue($name)
+                }
+            }
+        }
+    }
+}
 function Install-PackageForTest([string]$path) {
+    $prior = @(Get-StartupEntriesForTest)
     Write-Host "installer $path $((Get-FileHash $path).Hash)"
     Invoke-Setup $path "/S /D=$install"
+    $changed = @(Get-StartupEntriesForTest | Where-Object { $_ -notin $prior })
+    Write-Host "Added or modified Run/RunOnce entries $($changed.Count)"
+    if ($changed | Where-Object { $_ -match 'Rhizomaybor' -or $_.Contains($install) }) {
+        throw 'Unexpected application startup entry'
+    }
     $hash = (Get-FileHash $exe).Hash
     $expected = if ($path -eq $candidate) { $production } else { $historical }
     if ($hash -ne $expected) { throw "Installer payload mismatch. Actual $hash expected $expected" }
@@ -113,6 +132,7 @@ function Install-PackageForTest([string]$path) {
     }
 }
 function Test-Editor([string]$phase) {
+    if (Get-Process -Name Rhizomaybor -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw 'Unexpected background editor' }
     $phase | Set-Content "$root\rhizomaybor.project.json" -Encoding utf8NoBOM
     $result = "$root\$phase\.rhizomaybor\project.json"
     $app = Start-Process -FilePath $probe -WindowStyle Hidden -PassThru

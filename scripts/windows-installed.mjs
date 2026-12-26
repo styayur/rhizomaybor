@@ -170,7 +170,7 @@ try {
     check('offline edit committed before unexpected exit');
   });
   if (phase !== 'upgrade-seed') {
-    await session(async ({ page, invoke, child }) => {
+    await session(async ({ page, child }) => {
       await page.getByRole('button', { name: 'Restore', exact: true }).click();
       await page.frameLocator('iframe').locator('h1').filter({ hasText: title }).waitFor();
       check('restored after process kill');
@@ -180,12 +180,13 @@ try {
           watcher.on('change', (_, name) => {
             if (name?.endsWith('.tmp') && child.kill()) resolve();
           });
-          // A large valid JSON payload makes the staging interval observable.
-          void invoke('save_project', {
-            root: folder,
-            expected: project,
-            projectJson: project + ' '.repeat(16 * 1024 * 1024),
-          }).then(() => reject(Error('Missed interruption window')), reject);
+          // Keep CDP's event loop free to observe staging. Build the large,
+          // valid payload in the real WebView, not in the watcher process.
+          void page.evaluate(([root, expected]) =>
+            window.__TAURI_INTERNALS__.invoke('save_project', {
+              root, expected, projectJson: expected + ' '.repeat(32 * 1024 * 1024),
+            }), [folder, project],
+          ).then(() => reject(Error('Missed interruption window')), reject);
         });
         await interrupted;
       } finally {
