@@ -14,7 +14,7 @@ import { Handles } from './Handles';
 import type { ApplyEdit } from './DesignTools';
 import { generateId } from '@/lib/project/registry';
 import { isSafeUrl } from '@/lib/project/html-policy';
-import { componentIndex, componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, type ComponentTarget } from './inline';
+import { componentIndex, componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, syncExpressions, type ComponentTarget } from './inline';
 
 type PreviewFrameProps = {
   project: SiteProject;
@@ -115,6 +115,12 @@ export function PreviewFrame(props: PreviewFrameProps) {
 
   // Freeze only the projection. Each input still reaches history and recovery.
   const visible = frozen ?? project;
+  useLayoutEffect(() => {
+    if (!doc || !frozen || frozen.id !== project.id) return;
+    const page = project.pages.find(p => p.id === pageId);
+    if (page) syncExpressions(doc, page);
+  }, [doc, frozen, project, pageId]);
+
   const [math,setMath]=useState<FormulaRenderer>();
   const needMath=useMemo(()=>!math && usesMath(visible),[visible,math]);
   useLayoutEffect(()=>{
@@ -128,6 +134,17 @@ export function PreviewFrame(props: PreviewFrameProps) {
     return { ...renderPreviewShell(visible, page), body };
   }, [visible, pageId, math]);
 
+  // Changing a rule (e.g. dragging a width handle) needn't navigate the frame.
+  // The load handler must also see style changes made while navigation is pending.
+  const rules = useRef(css);
+  const sheet = useRef<HTMLStyleElement | null>(null);
+  useLayoutEffect(() => {
+    rules.current = css;
+    if (sheet.current && sheet.current.ownerDocument === frameRef.current?.contentDocument) {
+      sheet.current.textContent = css;
+    }
+  }, [css]);
+
   useLayoutEffect(() => {
     const frame = frameRef.current!;
     const populate = () => {
@@ -135,7 +152,8 @@ export function PreviewFrame(props: PreviewFrameProps) {
       // Only populate our own scriptless document, after its CSP is active.
       // The markup comes from the same sanitized renderer as the full page.
       if (!next || next.URL !== 'about:srcdoc' || frame.sandbox.value !== 'allow-same-origin') return;
-      next.head.querySelector('style')!.textContent = css;
+      sheet.current = next.head.querySelector('style')!;
+      sheet.current.textContent = rules.current;
       next.body.innerHTML = body;
       // Bind the scriptless frame's input listeners in this load event.
       // Otherwise its first visible frame can accept a click before React
@@ -144,8 +162,11 @@ export function PreviewFrame(props: PreviewFrameProps) {
     };
     frame.addEventListener('load', populate);
     frame.srcdoc = shell;
-    return () => frame.removeEventListener('load', populate);
-  }, [shell, css, body]);
+    return () => {
+      frame.removeEventListener('load', populate);
+      sheet.current = null;
+    };
+  }, [shell, body]);
 
   const selectionBar = useCallback((force = false) => {
     const el = editing.current;
@@ -238,6 +259,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
     if (doc) selectedNode(doc, target)?.scrollIntoView({ block: 'nearest' });
   } }), [doc, edit]);
 
+  const outlined = useRef(new Set<Element>());
   useLayoutEffect(() => {
     if (!doc) return;
     const active = new Set<Element>();
@@ -250,8 +272,14 @@ export function PreviewFrame(props: PreviewFrameProps) {
         if (node) active.add(node);
       }
     }
-    active.forEach(el => el.classList.add('rhizomaybor-editor-active'));
-    return () => active.forEach(el => el.classList.remove('rhizomaybor-editor-active'));
+    // Shift-clicking one sibling should only invalidate changed outlines.
+    for (const el of outlined.current) {
+      if (!active.has(el)) el.classList.remove('rhizomaybor-editor-active');
+    }
+    for (const el of active) {
+      if (!outlined.current.has(el)) el.classList.add('rhizomaybor-editor-active');
+    }
+    outlined.current = active;
   }, [doc, selection, props.selected]);
 
   useLayoutEffect(() => {
@@ -267,7 +295,11 @@ export function PreviewFrame(props: PreviewFrameProps) {
     const onMessage: PreviewFrameProps['onMessage'] = (...args) => latest.current.onMessage(...args);
     let timer = 0;
     let held = false;
-    const cancel = () => window.clearTimeout(timer);
+    let hoverFrame = 0;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(hoverFrame);
+    };
     const context = (event: MouseEvent) => {
       if (editing.current?.contains(event.target as Node)) return;
       event.preventDefault();
@@ -284,13 +316,17 @@ export function PreviewFrame(props: PreviewFrameProps) {
     };
     const hover = (event: PointerEvent) => {
       cancel();
-      if (editing.current || dragRef.current || event.pointerType === 'touch') return;
-      const target = event.target as HTMLElement;
-      const component = target.closest<HTMLElement>(componentSelector);
-      const rect = component?.getBoundingClientRect();
-      if (!rect || Math.abs(rect.bottom - event.clientY) > 20) return setGap(undefined);
-      const frame = frameRef.current!.getBoundingClientRect();
-      setGap({ target: hitTest(component!, pageId), x: frame.left + rect.width / 2 + rect.left, y: frame.top + rect.bottom });
+      if (event.buttons || event.pointerType === 'touch') return;
+      // Inspect geometry only once per frame, never on the path to pointerdown.
+      hoverFrame = window.requestAnimationFrame(() => {
+        if (editing.current || dragRef.current) return;
+        const target = event.target as HTMLElement;
+        const component = target.closest<HTMLElement>(componentSelector);
+        const rect = component?.getBoundingClientRect();
+        if (!rect || Math.abs(rect.bottom - event.clientY) > 20) return setGap(undefined);
+        const frame = frameRef.current!.getBoundingClientRect();
+        setGap({ target: hitTest(component!, pageId), x: frame.left + rect.width / 2 + rect.left, y: frame.top + rect.bottom });
+      });
     };
     const click = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
@@ -298,7 +334,8 @@ export function PreviewFrame(props: PreviewFrameProps) {
       if (held || editing.current?.contains(target)) return;
       const hit = hitTest(target, pageId);
       if(event.shiftKey && hit.kind==='component')return latest.current.toggle(hit);
-      // Native events in the sandbox do not go through React's discrete event priority.
+      // Sandbox events do not have React discrete priority. A shortcut in the
+      // same input turn must see the committed selection, not just its outline.
       flushSync(() => onSelect(hit));
       if (event.detail === 2) latest.current.onActivate(hit);
     };
@@ -313,6 +350,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
       latest.current.onKey(event);
     };
     const track = () => {
+      cancel();
       scroll.current = { pageId, y: win.scrollY };
       setGap(undefined);
       selectionBar();
@@ -476,7 +514,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
     </div>
     </div>
     {doc && !frozen && <Handles
-      doc={doc} target={selection.kind==='component' && selection.card==null ? selection : undefined} apply={props.apply} at={props.at} cancel={cancelMove}
+      doc={doc} css={css} target={selection.kind==='component' && selection.card==null ? selection : undefined} apply={props.apply} at={props.at} cancel={cancelMove}
       begin={beginMove}
       over={(x,y)=>handlePoint(x,y,false)} drop={(x,y)=>handlePoint(x,y,true)}/>}
     {gap && <button className="ed-btn-primary fixed z-20 -translate-x-1/2 -translate-y-1/2 rounded-full"
