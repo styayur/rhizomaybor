@@ -1,0 +1,156 @@
+{
+  "baseline": "1783782e18fb4b742df68125786a666499e1fd1f",
+  "spdxExpression": "AGPL-3.0-only OR MPL-2.0",
+  "scope": "Original application code exclusively owned by styayur in the listed Git blobs only",
+  "excluded": "templates, preview and export runtime, shared components, 7-Zip, Muya, fonts and user content",
+  "files": [
+    {
+      "path": "app/editor/page.tsx",
+      "blob": "9a23c7546c447d27090fc71b425b442c6068eeb3",
+      "history": [
+        "74aaa6e0bd7c49ced79e662de8a7ff76a4f927d4",
+        "efd99d9806a7586de97bbbba6b0afe276e987475"
+      ]
+    },
+    {
+      "path": "components/editor/Actions.tsx",
+      "blob": "e8a27a8728f8571f09fb24d5d2972705ec377ea1",
+      "history": [
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3",
+        "2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6"
+      ]
+    },
+    {
+      "path": "components/editor/Connections.tsx",
+      "blob": "d835734d16d2ee84838ec28ac92bb21857a6679e",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f"
+      ]
+    },
+    {
+      "path": "components/editor/ContentEditor.tsx",
+      "blob": "035bb7750cd08f58e86c1b898fc8ddf09f2d5ec6",
+      "history": [
+        "d5214b28f26c3fb0594c7bc362da4a1ea2daa914",
+        "2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6",
+        "75fa23410e617cf412889281f58feaf1398b21ad",
+        "9f082bc55fe8b772e3504a58f4b2ffed8bbc3d50",
+        "9b4f8bdbdb3e165226202ae098f62b22b0031985",
+        "c215f6a738bf77875a67caab0aa642d40b3cf7e9",
+        "efd99d9806a7586de97bbbba6b0afe276e987475"
+      ]
+    },
+    {
+      "path": "components/editor/DesignTools.tsx",
+      "blob": "b3ea82c64564c0922c1e3358c670bb991cc2df13",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f",
+        "a86fc23b2d7130c18380746ce76d95ba4e6bfd7b",
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3"
+      ]
+    },
+    {
+      "path": "components/editor/EditorClient.tsx",
+      "blob": "7f673ceea40e275f6cd8b8ea39eed3dad862de80",
+      "history": [
+        "d5214b28f26c3fb0594c7bc362da4a1ea2daa914",
+        "75fa23410e617cf412889281f58feaf1398b21ad",
+        "efd99d9806a7586de97bbbba6b0afe276e987475"
+      ]
+    },
+    {
+      "path": "components/editor/EditorInfoPanel.tsx",
+      "blob": "63a7db800625b6f705376d1e069d0df609c4e43a",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f",
+        "a86fc23b2d7130c18380746ce76d95ba4e6bfd7b",
+        "d5214b28f26c3fb0594c7bc362da4a1ea2daa914",
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3",
+        "2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6",
+        "75fa23410e617cf412889281f58feaf1398b21ad"
+      ]
+    },
+    {
+      "path": "components/editor/EditorShell.tsx",
+      "blob": "3f87de50e82891cf7249cfd9aa75d2b94d196f1a",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f",
+        "a86fc23b2d7130c18380746ce76d95ba4e6bfd7b",
+        "d5214b28f26c3fb0594c7bc362da4a1ea2daa914",
+        "b39a496b8145beb8f0aab28b6085563991c0aa80",
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3",
+        "2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6",
+        "75fa23410e617cf412889281f58feaf1398b21ad",
+        "852a52521c2eff332eae8322052b6296da53813c",
+        "c4e5b66527bf3ca3d6c560f448fe621141d1a08a",
+        "4aabeb39c494b27ae009701c250dd02ca72de874",
+        "af99300668bfde0238e8666d95759b993d3388af",
+        "9f082bc55fe8b772e3504a58f4b2ffed8bbc3d50",
+        "efd99d9806a7586de97bbbba6b0afe276e987475"
+      ]
+    },
+    {
+      "path": "components/editor/ExportDialog.tsx",
+      "blob": "e792e8a8cec4d96b98a3009a65bfba1db72fd37b",
+      "history": [
+        "75fa23410e617cf412889281f58feaf1398b21ad",
+        "852a52521c2eff332eae8322052b6296da53813c",
+        "c4e5b66527bf3ca3d6c560f448fe621141d1a08a",
+        "efd99d9806a7586de97bbbba6b0afe276e987475"
+      ]
+    },
+    {
+      "path": "components/editor/Handles.tsx",
+      "blob": "0a65e3ea23f0d0f0f033956b4a398a59af47fcc7",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f",
+        "056328e6b2d6449c27728940aad495ab7fbcf7b5",
+        "d5214b28f26c3fb0594c7bc362da4a1ea2daa914",
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3"
+      ]
+    },
+    {
+      "path": "components/editor/Inspector.tsx",
+      "blob": "b7ac8a120107125ecf50a319ae4623baa95dd2ac",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f",
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3",
+        "2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6",
+        "75fa23410e617cf412889281f58feaf1398b21ad",
+        "efd99d9806a7586de97bbbba6b0afe276e987475"
+      ]
+    },
+    {
+      "path": "components/editor/Library.tsx",
+      "blob": "2967a5a6eb5cada44c11da6e6a20d94d9a516da5",
+      "history": [
+        "a86fc23b2d7130c18380746ce76d95ba4e6bfd7b"
+      ]
+    },
+    {
+      "path": "components/editor/PageMap.tsx",
+      "blob": "49f51765717f32963c7f3121ce3142b5c20e2aba",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f"
+      ]
+    },
+    {
+      "path": "components/editor/StructurePanel.tsx",
+      "blob": "7fb4d15e7b70a9f4a22c542fce0d019fa1be9430",
+      "history": [
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3",
+        "2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6"
+      ]
+    },
+    {
+      "path": "components/editor/inline.ts",
+      "blob": "ac9ca641f2a18138fd9231b20a70feb435f9d655",
+      "history": [
+        "1783782e18fb4b742df68125786a666499e1fd1f",
+        "d5214b28f26c3fb0594c7bc362da4a1ea2daa914",
+        "1e3c1a4ce474fa9efef4af041ce5b337e8a5fff3",
+        "2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6"
+      ]
+    }
+  ]
+}
