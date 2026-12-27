@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { SiteProject } from '@/lib/project/schema';
 import { templates, fromTemplate } from '@/lib/project/templates';
+import { blankProject } from '@/lib/project/blank';
+import { generateId } from '@/lib/project/registry';
+import { tidebook } from '@/lib/project/tidebook';
 
 export function TemplatePicker({ choose, close }: { choose: (p: SiteProject) => void; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -25,6 +28,18 @@ export function TemplatePicker({ choose, close }: { choose: (p: SiteProject) => 
         </button>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
+        <button className="rounded-lg border border-line bg-accent-soft/40 p-4 text-left hover:bg-accent-soft" onClick={() => choose(tidebook())}>
+          <span className="block border-l-4 border-[#ab452a] pl-2 text-xs">Connected notebook</span>
+          <strong className="my-2 block font-display text-lg">Last ferry · 末班渡船</strong>
+          <span className="text-xs text-muted">Rename Slack water to change two captions. Resize to reflow five observations.</span>
+        </button>
+        <button className="rounded-lg border border-line p-4 text-left hover:bg-accent-soft/60" onClick={() => choose(blankProject({
+          id:generateId('site'),title:'Untitled site',status:'published',createdAt:new Date().toISOString(),
+        }))}>
+          <span className="block border-l-4 border-line pl-2 text-xs">Blank page</span>
+          <strong className="my-2 block font-display text-lg">Start from scratch</strong>
+          <span className="text-xs text-muted">One empty section. Use + to insert the first block.</span>
+        </button>
         {templates.map(([name, title, summary, color], i) => (
           <button
             key={name}
@@ -40,7 +55,7 @@ export function TemplatePicker({ choose, close }: { choose: (p: SiteProject) => 
         ))}
       </div>
       <p className="mt-4 text-xs text-muted">
-        Each starts a local project with two pages and fictional published examples.
+        Starts a local project. Published sections are included when you export a website.
       </p>
     </dialog>
   );
