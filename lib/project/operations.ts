@@ -163,7 +163,7 @@ export function operate(input: unknown) {
         const page = project.pages.find(p => p.id === request.pageId);
         if (!page) return rejected('EXPORT', 'pageId', 'Page not found.');
         try {
-          checkInstances({ ...project, pages: [page] });
+          checkInstances({ ...project, pages: [{ ...page, sections: page.sections.filter(s => s.status === 'published') }] });
           return success(request.action, { revision, format: request.format,
             ...exportProse(project, page, request.format, sanitizeServerHtml) });
         } catch (error) {

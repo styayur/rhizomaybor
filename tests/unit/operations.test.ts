@@ -31,6 +31,10 @@ describe('Local operations protocol v1', () => {
     expect(info.actions).toContain('replay');
     expect(info.requestSchema).toHaveProperty('oneOf');
     expect(info.projectSchema).toHaveProperty('properties.pages');
+    info.components.length = 0;
+    const fresh = operate({ version: 1, action: 'describe' });
+    if (!fresh.ok || fresh.action !== 'describe') throw Error('Cannot discover registry.');
+    expect(fresh.components.length).toBeGreaterThan(0);
     expect(operate(create)).toEqual(operate(create));
     expect(operate({ ...base, action: 'import', project: { ...project, schemaVersion: '999.0.0' } })).toMatchObject({
       ok: false, error: { code: 'PROJECT' },
@@ -64,7 +68,7 @@ describe('Local operations protocol v1', () => {
     const saved = importProjectJson(serializeProject(apply.project)).project;
     expect(operate({ ...base, project: saved, action: 'query', type: 'note' })).toMatchObject({
       revision: apply.revision,
-      components: [{ props: { title: { value: 'Length 2' } }, bindings: { title: { id: apply.events[0].ids[0] } } }],
+      components: [{ ports: ['title'], props: { title: { value: 'Length 2' } }, bindings: { title: { id: apply.events[0].ids[0] } } }],
     });
     const undo = { ...base, action: 'restore', project: saved, revision: apply.revision, snapshot: project };
     expect(operate(undo)).toMatchObject({ ok: true, revision: apply.baseRevision, project });
@@ -72,6 +76,21 @@ describe('Local operations protocol v1', () => {
       ok: true, revision: apply.revision,
     });
     expect(operate({ ...undo, project })).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+  });
+
+  it('bounds shared expansion before a single command materializes every copy', () => {
+    const p = fromTemplate(0);
+    const page = p.pages[0], section = page.sections[0];
+    const root = section.components[0];
+    root.props.description.value = 'x'.repeat(2 * 1024 * 1024);
+    p.sharedComponents = [{ id: 'shared-hero', name: 'Cover', version: 1, root }];
+    section.components = Array.from({ length: 17 }, (_, i) => ({
+      id: 'cover-' + i, type: 'hero', version: root.version, sharedId: 'shared-hero', props: {}, settings: {},
+    }));
+    const command = { op: 'forget', definition: 'shared-hero' };
+    const result = operate({ ...base, project: p, action: 'apply', steps: [{ pageId: page.id, command }] });
+    expect(result).toMatchObject({ok: false, error: {code: 'STEP', message: expect.stringMatching(/expansion/) }});
+    expect(p.sharedComponents).toHaveLength(1);
   });
 
   it('fails closed on unknown commands, invalid references, non-integer gaps and prototype keys', () => {

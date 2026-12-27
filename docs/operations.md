@@ -14,7 +14,7 @@ Choose a fresh destination for the example. The shell redirects stdout and can t
 
 ## Calling the runtime
 
-Pipe a single UTF-8 JSON object to `node --import tsx scripts/operate.ts`. Read one JSON result from stdout. Exit 0 means `{ok:true,version:1,action,...}`. Exit 1 returns `{ok:false,version:1,error:{code,path,message}}`. The CLI accepts at most 32 MiB per request including all snapshots. It takes no filesystem paths from a request. The caller controls save locations, backup policy, subprocess timeout and memory limits.
+Pipe a single UTF-8 JSON object to `node --import tsx scripts/operate.ts`. Read one JSON result from stdout. Exit 0 means `{ok:true,version:1,action,...}`. Exit 1 returns `{ok:false,version:1,error:{code,path,message}}`. The CLI accepts at most 32 MiB per request including all snapshots. The runtime limits component query rows, project growth in a batch and shared root expansion during page export or removal of a definition to 32 MiB each. Filter large queries by page or component. The CLI takes no filesystem paths from a request. The caller controls save locations, backup policy, subprocess timeout and memory limits.
 
 For a TypeScript client in Node use the [programmatic API](../lib/project/operations.ts).
 
@@ -46,7 +46,7 @@ Every request includes `version: 1` and `action`. Supply the complete editable `
 | describe | None | Actions, commands, request and current project JSON Schemas, component properties, section rules and style choices |
 | create | Stable id, title, ISO createdAt and explicit status | New project, revision, migrations and warnings. Status applies to the home page and empty content section too. |
 | import | None | Validated project, revision, migrations and warnings including opaque component warnings |
-| query | Optional pageId, component id and type filters | Revision, page and section inventory, component positions, resolved props, settings, design, bindings, sharedId and project definitions |
+| query | Optional pageId, component id and type filters | Revision, page and section inventory, component positions, resolved props, settings, design, bindable text field keys in ports, bindings, sharedId and project definitions |
 | validate | Optional forExport set to project or website | Revision, migrations and validation warnings. Errors fail the call. |
 | preview | steps and optional revision | baseRevision, resulting revision, events and changes. Nothing is saved. |
 | apply | Same as preview | Same report plus the complete replacement project |
