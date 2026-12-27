@@ -22,10 +22,10 @@ export function Handles({
   cancel,
 }: {
   doc: Document;
-  target: ComponentTarget;
+  target?: ComponentTarget;
   apply: ApplyEdit;
   at: Breakpoint;
-  begin: () => void;
+  begin: (id: string) => void;
   over: (x: number, y: number) => void;
   drop: (x: number, y: number) => void;
   cancel: () => void;
@@ -40,6 +40,16 @@ export function Handles({
     const label = spacing.current!;
     toolbar.style.visibility = 'hidden';
     bounds.current = undefined;
+    // Keep the buttons laid out with the preview, but hidden and without
+    // listeners until there is an active component to position them against.
+    if (!target) {
+      if (drag.current) {
+        drag.current = undefined;
+        resize(undefined);
+        cancel();
+      }
+      return;
+    }
     const el = selectedNode(doc, target);
     const win = doc.defaultView;
     if (!el || !win) return;
@@ -102,10 +112,10 @@ export function Handles({
     };
   }, [doc, target, cancel]);
   const setWidth = (value: number) =>
-    apply({ op: 'design', at, ids: [target.componentId], patch: { width: value + '%' } });
+    target && apply({ op: 'design', at, ids: [target.componentId], patch: { width: value + '%' } });
   return (
     <>
-      {guide && (
+      {target && guide && (
         <div
           className="pointer-events-none fixed z-10 border-r-2 border-dashed border-accent"
           style={{
@@ -143,10 +153,10 @@ export function Handles({
               }
             }}
             onPointerDown={(e) => {
-              if (!e.isPrimary || e.button !== 0) return;
+              if (!target || !e.isPrimary || e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
               drag.current = { x: e.clientX, kind };
-              if (kind === 'move') begin();
+              if (kind === 'move') begin(target.componentId);
             }}
             onPointerMove={(e) => {
               const start = drag.current;

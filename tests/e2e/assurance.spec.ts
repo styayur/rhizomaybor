@@ -6,6 +6,8 @@ test('selection handles track the active block without creating edits', async ({
   await page.goto('/editor/');
   const frame = page.frameLocator('[data-testid=site-preview]');
   const drag = page.getByRole('button', { name: 'Drag component' });
+  await frame.locator('h1').first().waitFor();
+  await expect(drag).toBeHidden();
   const checkPosition = async () => {
     await expect(drag).toBeVisible();
     await expect.poll(async () => {
@@ -21,6 +23,11 @@ test('selection handles track the active block without creating edits', async ({
   await frame.locator('.collection h2').first().click();
   await checkPosition();
   await frame.locator('.collection h2').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+  await checkPosition();
+  await frame.locator('nav .brand').first().click();
+  await expect(drag).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Resize width' })).toBeHidden();
+  await frame.locator('h1').first().click();
   await checkPosition();
   await expect(page.getByTestId('save-project')).toHaveText('Saved');
   await expect(page.getByRole('button', { name: 'Undo (Ctrl+Z)' })).toBeDisabled();

@@ -449,9 +449,9 @@ export function PreviewFrame(props: PreviewFrameProps) {
         }}}
         onBlur={e=>{overlay.save(e.currentTarget.value);setOverlay(undefined);setFrozen(undefined)}}/>}
     </div>
-    {doc && !frozen && selection.kind==='component' && selection.card==null && <Handles
-      doc={doc} target={selection} apply={props.apply} at={props.at} cancel={cancelMove}
-      begin={()=>beginMove(selection.componentId)}
+    {doc && !frozen && <Handles
+      doc={doc} target={selection.kind==='component' && selection.card==null ? selection : undefined} apply={props.apply} at={props.at} cancel={cancelMove}
+      begin={beginMove}
       over={(x,y)=>handlePoint(x,y,false)} drop={(x,y)=>handlePoint(x,y,true)}/>}
     {gap && <button className="ed-btn-primary fixed z-20 -translate-x-1/2 -translate-y-1/2 rounded-full"
       aria-label="Insert here" style={{ left: gap.x, top: gap.y }} onClick={() => { props.onInsert(gap.target); setGap(undefined); }}>+</button>}
