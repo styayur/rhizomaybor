@@ -1,0 +1,45 @@
+name: Compare editor selection traces
+on:
+  push:
+    branches: [perf/selection-profile]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SITE_URL: https://example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build isolated checkouts and profile local fictional examples
+        run: |
+          set -eu
+          mkdir -p .build/profile/{cold,phases,all}
+          node -e "console.log(require('os').cpus()[0].model, process.version)" > .build/profile/platform.txt
+          build() {
+            git worktree add --quiet --detach "$RUNNER_TEMP/$1" "$2"
+            (cd "$RUNNER_TEMP/$1" && npm ci && npm run build:example)
+          }
+          npm ci
+          npm run build:example
+          npx playwright install --with-deps chromium
+          build v07 2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6
+          DEBUG=pw:api node scripts/diagnostic/phases.cjs .build/profile/phases/timings.json "$RUNNER_TEMP/v07" "$PWD"
+          node scripts/diagnostic/startup.cjs .build/profile/cold "$RUNNER_TEMP/v07" "$PWD"
+          build v081 b39a496b8145beb8f0aab28b6085563991c0aa80
+          build v09 88be2252a01e07aa559743e5e33eecde4a45936c
+          node scripts/diagnostic/profile.cjs .build/profile/all "$RUNNER_TEMP/v07" "$RUNNER_TEMP/v081" "$PWD" "$RUNNER_TEMP/v09"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: selection-traces
+          path: .build/profile
+          if-no-files-found: error
