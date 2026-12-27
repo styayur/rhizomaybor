@@ -169,7 +169,14 @@ export function Handles({
               else if (start?.value) setWidth(start.value);
             }}
           >
-            {kind === 'move' ? '⠿' : '↔'}
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"
+              stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+              {kind === 'move' ? (
+                <path strokeWidth="2.5" d="M6 3h0 M10 3h0 M6 8h0 M10 8h0 M6 13h0 M10 13h0" />
+              ) : (
+                <path strokeWidth="1.5" d="M2 8h12 M6 4 2 8l4 4 M10 4l4 4-4 4" />
+              )}
+            </svg>
           </button>
         ))}
         {box.gap !== '0px' && (
