@@ -18,6 +18,25 @@ test('preview handles input in the first frame with rendered content', async ({ 
   await expect(page.getByTestId('save-project')).toHaveText('Saved');
 });
 
+test('canvas controls leave the entire preview reachable', async ({ page }) => {
+  await page.goto('/editor/');
+  const preview = page.getByTestId('site-preview');
+  const dock = page.locator('.ed-dock');
+  await page.frameLocator('[data-testid=site-preview]').locator('h1').first().waitFor();
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect(dock).toBeInViewport({ ratio: 1 });
+    const box = (await preview.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
+    expect(await preview.evaluate(frame => {
+      const rect = frame.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 20) === frame;
+    })).toBe(true);
+  }
+  await page.getByTestId('device-mobile').click();
+  await expect(page.getByTestId('preview-shell')).toHaveAttribute('data-device', 'mobile');
+});
+
 test('selection handles track the active block without creating edits', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/editor/');
