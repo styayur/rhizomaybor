@@ -5,11 +5,16 @@ import { validateProject } from './validation';
 export type Snapshot = RecoveryRecord & { revision: string };
 const conflict = 'Recovery changed in another tab. Save your project separately before reloading.';
 
-function check(value: Snapshot, id: string) {
+function check(value: Snapshot, id: string, writing = false) {
   if (value?.version !== 1 || typeof value.revision !== 'string' ||
       !Number.isFinite(Date.parse(value.savedAt)) || typeof value.baselineFingerprint !== 'string' ||
-      value.project?.id !== id || !validateProject(value.project).valid) {
+      value.project?.id !== id) {
     throw Error('Damaged recovery copy. Save your work to a file.');
+  }
+  const validation = validateProject(value.project);
+  if (!validation.valid) {
+    const issue = validation.errors[0];
+    throw Error(writing ? 'Unsaved draft. ' + issue.path + ': ' + issue.message : 'Damaged recovery copy. Save your work to a file.');
   }
 }
 
@@ -117,7 +122,7 @@ export class RecoverySession {
     const task = this.queue.then(async () => {
       const revision = expected ?? this.revisions.get(id);
       if (!revision && !row) return;
-      if (row) check(row, id);
+      if (row) check(row, id, true);
       const db = await open();
       try {
         await transaction<void>(db, 'readwrite', (store, meta, _finish, fail) => {

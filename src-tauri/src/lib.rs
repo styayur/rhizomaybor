@@ -12,7 +12,11 @@ struct ProjectFile {
 
 fn safe_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let relative_path = Path::new(relative);
-    if relative_path.is_absolute() {
+    if !root.is_absolute()
+        || relative_path.is_absolute()
+        || relative.is_empty()
+        || relative.contains(':')
+    {
         return Err("Project file paths must be relative.".into());
     }
     for component in relative_path.components() {
@@ -20,30 +24,23 @@ fn safe_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
             return Err(format!("Unsafe project path rejected: {relative}"));
         }
     }
-    Ok(root.join(relative_path))
+    storage::checked(root, relative_path)
 }
 
+mod storage;
+
 #[tauri::command]
-fn save_project(root: String, project_json: String) -> Result<String, String> {
-    let root_path = PathBuf::from(&root);
-    if !root_path.is_absolute() {
-        return Err("The project directory must be absolute.".into());
-    }
-    fs::create_dir_all(root_path.join(".rhizomaybor")).map_err(|error| error.to_string())?;
-    let primary = root_path.join(".rhizomaybor").join("project.json");
-    fs::write(&primary, &project_json).map_err(|error| error.to_string())?;
-    fs::write(root_path.join("rhizomaybor.project.json"), &project_json)
-        .map_err(|error| error.to_string())?;
-    Ok(primary.to_string_lossy().to_string())
+fn save_project(
+    root: String,
+    project_json: String,
+    expected: Option<String>,
+) -> Result<String, String> {
+    storage::save(Path::new(&root), &project_json, expected.as_deref())
 }
 
 #[tauri::command]
 fn load_project(root: String) -> Result<String, String> {
-    let root_path = PathBuf::from(&root);
-    let primary = root_path.join(".rhizomaybor").join("project.json");
-    let fallback = root_path.join("rhizomaybor.project.json");
-    let source = if primary.exists() { primary } else { fallback };
-    fs::read_to_string(source).map_err(|error| format!("Could not read project: {error}"))
+    storage::load(Path::new(&root))
 }
 
 #[tauri::command]
@@ -58,7 +55,7 @@ fn write_project_files(root: String, files: Vec<ProjectFile>) -> Result<Vec<Stri
         let bytes = STANDARD
             .decode(file.data_base64)
             .map_err(|error| format!("Invalid base64 file payload: {error}"))?;
-        fs::write(&target, bytes).map_err(|error| error.to_string())?;
+        storage::replace(&target, &bytes).map_err(|error| error.to_string())?;
         written.push(target.to_string_lossy().to_string());
     }
     Ok(written)
@@ -71,7 +68,7 @@ fn save_binary_file(root: String, filename: String, data_base64: String) -> Resu
     let bytes = STANDARD
         .decode(data_base64)
         .map_err(|error| format!("Invalid base64 archive payload: {error}"))?;
-    fs::write(&target, bytes).map_err(|error| error.to_string())?;
+    storage::replace(&target, &bytes).map_err(|error| error.to_string())?;
     Ok(target.to_string_lossy().to_string())
 }
 

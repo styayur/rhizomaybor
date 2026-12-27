@@ -64,6 +64,8 @@ release below the version it is building with `scripts/previous-release.mjs`, do
    gh workflow run desktop.yml --ref vX.Y.Z -f release_tag=vX.Y.Z
    ```
 
+Before merge, qualify a frozen SHA in a clean checkout. Keep author tests, CI reruns, independent agent findings and human approvals separate. Record failures and the subsequent commit. Verify the downloaded Windows artifact hash against the runner log and run the paired [performance check](docs/assurance.md). Re-qualify a changed SHA. Check CodeQL, Desktop and CI before promoting a release.
+
 Tags and releases are immutable: never overwrite or delete an existing one. If a release fails, fix
 forward and cut the next version.
 

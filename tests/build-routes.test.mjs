@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { excludePublicRoutes } from '../scripts/lib/build-utils.mjs';
+import { excludePublicRoutes, exposeSegmentFiles } from '../scripts/lib/build-utils.mjs';
 
 function scratch(routes) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rhizomaybor-routes-'));
@@ -44,4 +44,18 @@ test('a stranded copy that conflicts with live routes stops the build with a fix
   assert.throws(() => excludePublicRoutes(root), /parked by an interrupted build/);
   assert.equal(read(root, 'app/admin/page.tsx'), 'app/admin/page.tsx');
   assert.equal(read(root, '.build/excluded-admin/other.tsx'), '.build/excluded-admin/other.tsx');
+});
+
+test('static prefetch works with nested Windows output and never overwrites an unrelated response', () => {
+  const route = 'writing/note/__next.writing/$d$slug/__PAGE__.txt';
+  const request = 'writing/note/__next.writing.$d$slug.__PAGE__.txt';
+  const root = scratch([route, 'writing/other/file.txt']);
+  exposeSegmentFiles(root);
+  exposeSegmentFiles(root);
+  assert.equal(read(root, request), route);
+  assert.equal(read(root, route), route);
+  assert.equal(fs.existsSync(path.join(root, 'writing/other.file.txt')), false);
+  fs.writeFileSync(path.join(root, request), 'another response');
+  assert.throws(() => exposeSegmentFiles(root), /Conflicting static segment/);
+  assert.equal(read(root, request), 'another response');
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { importProjectJson } from './project/project-io';
 import type { SiteProject } from './project/schema';
 
 type DesktopFile = { path: string; dataBase64: string };
@@ -29,9 +30,12 @@ export async function loadDesktopProject(root: string): Promise<string> {
   return invoke<string>('load_project', { root });
 }
 
-export async function saveDesktopProject(root: string, project: SiteProject) {
+export async function saveDesktopProject(root: string, project: SiteProject, expected?: string) {
+  const projectJson = JSON.stringify(project, null, 2);
+  // Validate the exact bytes before they can replace the last usable copy.
+  importProjectJson(projectJson);
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<string>('save_project', { root, projectJson: JSON.stringify(project, null, 2) });
+  return invoke<string>('save_project', { root, expected, projectJson });
 }
 
 export async function writeDesktopFiles(root: string, files: Array<{ path: string; content: string | Uint8Array }>) {

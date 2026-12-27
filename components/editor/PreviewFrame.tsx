@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useImperativeHandle, useLayoutEffect, useState, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import type { SiteProject } from '@/lib/project/schema';
 import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
@@ -13,7 +14,7 @@ import { Handles } from './Handles';
 import type { ApplyEdit } from './DesignTools';
 import { generateId } from '@/lib/project/registry';
 import { isSafeUrl } from '@/lib/project/html-policy';
-import { componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, type ComponentTarget } from './inline';
+import { componentIndex, componentSelector, sectionSelector, cardSelector, hitTest, selectedNode, inlineField, type ComponentTarget } from './inline';
 
 type PreviewFrameProps = {
   project: SiteProject;
@@ -217,15 +218,19 @@ export function PreviewFrame(props: PreviewFrameProps) {
 
   useLayoutEffect(() => {
     if (!doc) return;
-    doc.querySelectorAll('.rhizomaybor-editor-active').forEach(el => el.classList.remove('rhizomaybor-editor-active'));
-    selectedNode(doc, selection)?.classList.add('rhizomaybor-editor-active');
-    if (selection.kind==='component' && props.selected.length>1) {
-      const ids=new Set(props.selected);
-      doc.querySelectorAll<HTMLElement>(componentSelector).forEach(el=>{
-        if(ids.has(el.dataset.editorId!))el.classList.add('rhizomaybor-editor-active');
-      });
+    const active = new Set<Element>();
+    const target = selectedNode(doc, selection);
+    if (target) active.add(target);
+    if (selection.kind === 'component' && props.selected.length > 1) {
+      const index = componentIndex(doc);
+      for (const id of props.selected) {
+        const node = index.get(id);
+        if (node) active.add(node);
+      }
     }
-  }, [doc, selection,props.selected]);
+    active.forEach(el => el.classList.add('rhizomaybor-editor-active'));
+    return () => active.forEach(el => el.classList.remove('rhizomaybor-editor-active'));
+  }, [doc, selection, props.selected]);
 
   useLayoutEffect(() => {
     if (!doc) return;
@@ -271,7 +276,8 @@ export function PreviewFrame(props: PreviewFrameProps) {
       if (held || editing.current?.contains(target)) return;
       const hit = hitTest(target, pageId);
       if(event.shiftKey && hit.kind==='component')return latest.current.toggle(hit);
-      onSelect(hit);
+      // Native events in the sandbox do not go through React's discrete event priority.
+      flushSync(() => onSelect(hit));
       if (event.detail === 2) latest.current.onActivate(hit);
     };
     const key = (event: KeyboardEvent) => {
@@ -406,6 +412,20 @@ export function PreviewFrame(props: PreviewFrameProps) {
     selectionBar();
   }
 
+  const dock = useMemo(() => (
+    <div className="ed-popover ed-dock fixed bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center">
+      {(['desktop', 'tablet', 'mobile', 'fit'] as const).map(item =>
+        <button key={item} data-testid={'device-' + item} onClick={() => onDevice(item)}
+          aria-pressed={device === item} className="ed-btn">{item === 'fit' ? 'Fit width' : item[0].toUpperCase() + item.slice(1)}</button>)}
+      <span className="mx-1 h-4 w-px bg-line" />
+      <button className="ed-btn" title="Insert (/)" aria-label="Insert" data-testid="insert" onClick={() => latest.current.onInsert(latest.current.selection)}>＋</button>
+      <button className="ed-btn" title="Properties (])" aria-label="Properties" data-testid="inspector-expand" onClick={() => latest.current.onInspect()}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.4"><path d="M1 5h4m3 0h7M1 11h8m3 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></svg>
+      </button>
+      <button className="ed-btn" aria-label="More actions" title="More actions (Shift+F10)" onClick={e => latest.current.onContext(latest.current.selection, { x: e.clientX, y: e.clientY })}>•••</button>
+    </div>
+  ), [device, onDevice]);
+
   const widths = { desktop: 1440, tablet: 820, mobile: 390, fit: '100%' };
   return <div className="relative h-full overflow-auto bg-bg p-2 md:p-3"
     onContextMenu={event => {
@@ -442,16 +462,6 @@ export function PreviewFrame(props: PreviewFrameProps) {
         ['formatBlock', 'P', 'Paragraph', 'p'], ['createLink', 'Link', 'Add link'], ['unlink', '×', 'Remove link'],
       ].map(([cmd, label, title, arg]) => <button key={title} className="ed-btn" title={title} aria-label={title} onClick={() => format(cmd, arg)}>{label}</button>)}
     </div>}
-    <div className="ed-popover ed-dock fixed bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center">
-      {(['desktop', 'tablet', 'mobile', 'fit'] as const).map(item =>
-        <button key={item} data-testid={'device-' + item} onClick={() => onDevice(item)}
-          aria-pressed={device === item} className="ed-btn">{item === 'fit' ? 'Fit width' : item[0].toUpperCase() + item.slice(1)}</button>)}
-      <span className="mx-1 h-4 w-px bg-line" />
-      <button className="ed-btn" title="Insert (/)" aria-label="Insert" data-testid="insert" onClick={() => props.onInsert(selection)}>＋</button>
-      <button className="ed-btn" title="Properties (])" aria-label="Properties" data-testid="inspector-expand" onClick={props.onInspect}>
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.4"><path d="M1 5h4m3 0h7M1 11h8m3 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></svg>
-      </button>
-      <button className="ed-btn" aria-label="More actions" title="More actions (Shift+F10)" onClick={e => props.onContext(selection, { x: e.clientX, y: e.clientY })}>•••</button>
-    </div>
+    {dock}
   </div>;
 }

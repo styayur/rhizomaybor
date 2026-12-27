@@ -4,6 +4,14 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## Unreleased
 
+## [0.8.2] - 2026-12-26
+
+### Assurance
+
+- Stage desktop saves beside their targets, retain the previous version, and stop on conflicting edits. Use Save to another folder to keep a separate copy.
+- Index the canvas selection by document and keep keyboard handlers stable. Constrain focus inside the content editor.
+- Check recovery in the installed Windows application. Publish npm and Windows Cargo inventories, an Authenticode status record and GitHub attestations. Windows installers remain unsigned without a trusted release credential.
+
 ## [0.8.1] - 2026-12-26
 
 ### Expressivity

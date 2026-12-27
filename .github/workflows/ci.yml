@@ -53,6 +53,29 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Real browser workflows
         run: npm run test:e2e
+      - name: Check out the v0.7.0 comparison tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 2b9db0bd441be3e11b53377b4a8c3ec2d60c23f6
+          path: .build/compare
+          persist-credentials: false
+      - name: Build the baseline with its own dependencies outside the candidate
+        run: |
+          mv .build/compare "$RUNNER_TEMP/compare"
+          cd "$RUNNER_TEMP/compare"
+          npm ci
+          npm run build:example
+      - name: Check model scenarios and editor integrity under load
+        run: |
+          mkdir -p .build/ropb
+          node_modules/.bin/tsx scripts/open-publishing-benchmark.ts > .build/ropb/v1.json
+          node_modules/.bin/tsx scripts/assurance.mjs .build/ropb "$RUNNER_TEMP/compare/out"
+      - name: Retain measurements including partial failures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ropb
+          path: .build/ropb/*.json
       - name: Retain fictional archive inputs and actual README verification receipts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # originally v7, v7.0.2
         with:
