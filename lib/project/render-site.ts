@@ -1,5 +1,6 @@
 import { usesMath, loadMath, type FormulaRenderer, renderContentDocumentBody, renderRichValue, type HtmlSanitizer } from './content';
 import { designCss } from './design';
+import { projectSection } from './expression';
 import { resolveNode } from './tree';
 import { COMPONENT_BY_TYPE, componentPropertyString, componentPropertyValue } from './registry';
 import { isSafeUrl } from './html-policy';
@@ -190,7 +191,7 @@ export function renderSections(project: SiteProject, page: Page, options: Render
       const edit = options.editable
         ? editableAttrs('section', section.id, ` data-section-index="${page.sections.indexOf(section)}"`)
         : '';
-      return `<section class="section section-${attr(section.type)} layout-${attr(section.layout)} variant-${attr(section.variant ?? 'default')} spacing-${attr(project.theme.spacing)}"${edit}><div class="section-inner"${section.design ? ` data-rz="${attr(section.id)}"` : ""}>${section.components
+      return `<section class="section section-${attr(section.type)} layout-${attr(section.layout)} variant-${attr(section.variant ?? 'default')} spacing-${attr(project.theme.spacing)}"${edit}><div class="section-inner"${section.design ? ` data-rz="${attr(section.id)}"` : ""}>${projectSection(section).components
         .map((component) => renderComponent(project, page, component, options))
         .join('')}</div></section>`;
     })
@@ -243,12 +244,12 @@ function renderDesign(project:SiteProject,page:Page,editable:boolean) {
   const css=new Map<string,string>();
   function add(node:Component) {
     const block=resolveNode(project,node);
-    if (block.design) css.set(block.id,designCss(block.id,block.design));
+    if (block.design) css.set(block.id,designCss(block.id,block.design,block.type==='container' ? block.blocks?.length ?? 0 : undefined));
     block.blocks?.forEach(add);
   }
   for (const section of page.sections) {
     if (!editable && section.status!=='published') continue;
-    if (section.design) css.set(section.id,designCss(section.id,section.design));
+    if (section.design) css.set(section.id,designCss(section.id,section.design,section.components.length));
     section.components.forEach(add);
   }
   return Array.from(css.values()).join('');

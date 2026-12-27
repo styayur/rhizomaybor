@@ -2,10 +2,12 @@ import { useState } from 'react';
 import type { Component, Page, Section, SiteProject } from '@/lib/project/schema';
 import type { EditCommand } from '@/lib/project/commands';
 import { canMove, locate, parents, walk } from '@/lib/project/tree';
+import { isRhythm, rhythms, rowSpans } from '@/lib/project/rhythm';
 import {
   breakpoints,
   cascade,
   choices,
+  combineDesign,
   keys,
   parseDeclarations,
   validStyle,
@@ -16,7 +18,7 @@ import {
 export type ApplyEdit = (command: EditCommand) => boolean;
 let styleClipboard: string | undefined;
 const groups: [string, StyleKey[]][] = [
-  ['Flow & alignment', ['display', 'direction', 'wrap', 'columns', 'rows', 'align', 'justify', 'gap']],
+  ['Flow & alignment', ['display', 'direction', 'wrap', 'columns', 'trackMin', 'rows', 'align', 'justify', 'gap']],
   [
     'Size & spacing',
     ['width', 'minWidth', 'maxWidth', 'height', 'minHeight', 'maxHeight', 'padding', 'margin', 'overflow'],
@@ -28,8 +30,10 @@ const groups: [string, StyleKey[]][] = [
   ['Edges & depth', ['borderStyle', 'borderColor', 'borderWidth', 'radius', 'shadow']],
 ];
 const label = (key: string) =>
+  key === 'trackMin' ? 'Min column' :
   key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase());
 const hint = (key: StyleKey) =>
+  key === 'trackMin' ? '220px' :
   ['color', 'background', 'borderColor'].includes(key)
     ? '#335544'
     : key === 'lineHeight'
@@ -60,11 +64,12 @@ export function DesignTools({
   const [copied, setCopied] = useState<string | undefined>(() => styleClipboard);
   const shared = project.sharedComponents?.find((d) => d.id === target.sharedId);
   const own = target.design?.[at] ?? {};
-  const current = cascade(target.design, at);
-  const defaults = cascade(shared?.root.design, at);
+  const current = cascade(combineDesign(shared?.root.design, target.design), at);
+  const canArrange = ids.length === 1 && (target.type === 'container' || Array.isArray(target.components));
+  const rhythm = current.display === 'grid' && isRhythm(current.columns) ? current.columns : null;
   const change = (key: StyleKey, value: string) => {
     if (value && !validStyle(key, value)) {
-      setError('Invalid ' + key + '. Try ' + hint(key) + '.');
+      setError(key === 'trackMin' ? 'Use 120px to 640px, in whole pixels.' : 'Invalid ' + key + '. Try ' + hint(key) + '.');
       return false;
     }
     setError('');
@@ -95,20 +100,54 @@ export function DesignTools({
             : 'Up to 540 px · inherits tablet'}
         . Preview size is independent.
       </p>
+      {canArrange && (
+        <div role="group" aria-label="Adaptive rows">
+          <span className="ed-label">Adaptive rows</span>
+          <div className="grid grid-cols-3 gap-1">
+            {rhythms.map((columns) => (
+              <button
+                key={columns}
+                className="ed-btn h-14 flex-col px-1 capitalize"
+                aria-pressed={columns === rhythm}
+                onClick={() => {
+                  setError('');
+                  apply({ op: 'design', ids, at, patch: { display: 'grid', columns } });
+                }}
+              >
+                <span className="grid w-12 grid-cols-12 gap-px" aria-hidden="true">
+                  {rowSpans(6, 4, columns).flat().map((span, i) => (
+                    <span key={i} style={{ gridColumn: 'span ' + span }} className="h-1.5 rounded-sm bg-current opacity-60" />
+                  ))}
+                </span>
+                {label(columns)}
+              </button>
+            ))}
+          </div>
+          {rhythm && (
+            <p className="mt-1 text-muted">
+              {rhythm === 'lead' ? 'Give the first block more room.'
+                : rhythm === 'alternate' ? 'Alternate wide blocks between row edges.'
+                : 'Share each row evenly.'}
+              {' '}Rows fit the available width. Set Columns to a number to return to a fixed grid.
+            </p>
+          )}
+        </div>
+      )}
       {groups.map(([title, fields], i) => (
         <details key={title} open={i === 0} className="border-t border-line py-1">
           <summary className="cursor-pointer py-2 font-medium">{title}</summary>
           {fields
             .filter((k) => {
-              const display = current.display ?? defaults.display;
+              const display = current.display;
               if (k === 'wrap' || k === 'direction') return display === 'flex';
               if (k === 'columns' || k === 'rows') return display === 'grid';
+              if (k === 'trackMin') return !!rhythm && canArrange;
               return true;
             })
             .map((k) => {
               const value = own[k] ?? '';
-              const fallback = current[k] ?? defaults[k];
-              const options = choices[k];
+              const fallback = current[k] ?? (rhythm && k === 'gap' ? '16px' : undefined);
+              const options = k === 'columns' && !canArrange ? ['auto-fit'] : choices[k];
               const select =
                 options.length > 0 &&
                 ![
