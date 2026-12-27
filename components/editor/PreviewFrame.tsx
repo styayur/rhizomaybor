@@ -3,7 +3,7 @@
 import { useCallback, useImperativeHandle, useLayoutEffect, useState, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import type { SiteProject } from '@/lib/project/schema';
-import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
+import { renderPreviewShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
 import { usesMath,loadMath,type FormulaRenderer } from '@/lib/project/content';
@@ -118,12 +118,29 @@ export function PreviewFrame(props: PreviewFrameProps) {
   useLayoutEffect(()=>{
     if(needMath)void loadMath().then(renderer=>setMath(()=>renderer)).catch(()=>latest.current.onMessage('Formula renderer unavailable. Source preserved.','error'));
   },[needMath]);
-  const html = useMemo(() => {
+  const { shell, css, body } = useMemo(() => {
     const page = visible.pages.find(p => p.id === pageId) ?? visible.pages[0];
-    return renderHtmlShell(visible, page, renderPage(visible, page, {
+    const body = renderPage(visible, page, {
       sanitize: sanitizeBrowserHtml, publicOnly: false, editable: true, math,
-    }), true);
-  }, [visible, pageId,math]);
+    });
+    return { ...renderPreviewShell(visible, page), body };
+  }, [visible, pageId, math]);
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current!;
+    const populate = () => {
+      const next = frame.contentDocument;
+      // Only populate our own scriptless document, after its CSP is active.
+      // The markup comes from the same sanitized renderer as the full page.
+      if (!next || next.URL !== 'about:srcdoc' || frame.sandbox.value !== 'allow-same-origin') return;
+      next.head.querySelector('style')!.textContent = css;
+      next.body.innerHTML = body;
+      setDoc(next);
+    };
+    frame.addEventListener('load', populate);
+    frame.srcdoc = shell;
+    return () => frame.removeEventListener('load', populate);
+  }, [shell, css, body]);
 
   const selectionBar = useCallback((force = false) => {
     const el = editing.current;
@@ -435,7 +452,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
     <div data-testid="preview-shell" data-device={device} className="relative mx-auto h-full overflow-hidden rounded-md bg-white"
       style={{ width: widths[device] }}>
       <iframe ref={frameRef} title="Rhizomaybor visual website preview" data-testid="site-preview"
-        sandbox="allow-same-origin" srcDoc={html} onLoad={() => setDoc(frameRef.current!.contentDocument!)}
+        sandbox="allow-same-origin"
         className="block h-full w-full border-0" />
       {surface && doc && <FrameSurface doc={doc} pageId={pageId} activate={props.onActivate} context={props.onContext}
         select={(hit,shift)=>shift && hit.kind==='component'?props.toggle(hit):props.onSelect(hit)}

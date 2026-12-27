@@ -249,11 +249,25 @@ function renderDesign(project:SiteProject,page:Page,editable:boolean) {
   return Array.from(css.values()).join('');
 }
 
+function renderPageStyles(project: SiteProject, page: Page, editable: boolean) {
+  return `${renderSiteCss(project)}${renderDesign(project,page,editable)}${editable ? '[data-editor-kind]{cursor:pointer}[data-editor-kind]:hover:not(:has([data-editor-kind]:hover,[contenteditable])){outline:1px dashed color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:3px}.rhizomaybor-editor-active:not(:has([contenteditable])){outline:1px solid var(--accent)!important;outline-offset:4px}[contenteditable]{cursor:text;outline:1px solid var(--accent);outline-offset:3px}[data-editor-kind=section]>.section-inner:empty,.component-container:empty{min-height:3rem}.component-container:empty{outline:1px dashed var(--muted)}[data-place=before]{box-shadow:0 -3px var(--accent)!important}[data-place=after]{box-shadow:0 3px var(--accent)!important}[data-place=inside]{outline:3px dashed var(--accent)!important}.rz-sizing{outline:2px dashed var(--accent)!important}' : ''}`;
+}
+
 export function renderHtmlShell(project: SiteProject, page: Page, body: string, editable = false) {
+  return htmlShell(project, page, body, editable, renderPageStyles(project, page, editable));
+}
+
+// The preview keeps only document metadata and policy in the iframe attribute.
+// Install its stylesheet and body directly in the sandboxed document.
+export function renderPreviewShell(project: SiteProject, page: Page) {
+  return { shell: htmlShell(project, page, '', true, ''), css: renderPageStyles(project, page, true) };
+}
+
+function htmlShell(project: SiteProject, page: Page, body: string, editable: boolean, css: string) {
   const title = page.seo.title || page.title || project.config.title;
   const description = page.seo.description || page.description || project.config.description;
   const basePath = project.config.basePath.replace(/\/$/, '');
-  return `<!doctype html><html lang="${attr(project.config.locale.split('_')[0] || 'en')}" data-theme="${attr(project.theme.mode)}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'" /><title>${escapeHtml(title)}</title><meta name="description" content="${attr(description)}" />${page.seo.noIndex ? '<meta name="robots" content="noindex,nofollow" />' : ''}<style>${renderSiteCss(project)}${renderDesign(project,page,editable)}${editable ? '[data-editor-kind]{cursor:pointer}[data-editor-kind]:hover:not(:has([data-editor-kind]:hover,[contenteditable])){outline:1px dashed color-mix(in srgb,var(--accent) 75%,transparent);outline-offset:3px}.rhizomaybor-editor-active:not(:has([contenteditable])){outline:1px solid var(--accent)!important;outline-offset:4px}[contenteditable]{cursor:text;outline:1px solid var(--accent);outline-offset:3px}[data-editor-kind=section]>.section-inner:empty,.component-container:empty{min-height:3rem}.component-container:empty{outline:1px dashed var(--muted)}[data-place=before]{box-shadow:0 -3px var(--accent)!important}[data-place=after]{box-shadow:0 3px var(--accent)!important}[data-place=inside]{outline:3px dashed var(--accent)!important}.rz-sizing{outline:2px dashed var(--accent)!important}' : ''}</style>${editable?'':`<script src="${attr(basePath+'/assets/site.js')}" defer></script>`}</head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="${attr(project.config.locale.split('_')[0] || 'en')}" data-theme="${attr(project.theme.mode)}"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; base-uri 'none'; form-action 'none'" /><title>${escapeHtml(title)}</title><meta name="description" content="${attr(description)}" />${page.seo.noIndex ? '<meta name="robots" content="noindex,nofollow" />' : ''}<style>${css}</style>${editable?'':`<script src="${attr(basePath+'/assets/site.js')}" defer></script>`}</head><body>${body}</body></html>`;
 }
 
 export function generatedPathForPage(page: Page) {

@@ -17,7 +17,7 @@ import { createArchive, extractArchive, textFromExtracted } from '../../lib/proj
 import { importProjectJson, serializeProject } from '../../lib/project/project-io';
 import { sanitizeServerHtml } from '../../lib/project/html-server';
 import { loadMath, renderContentDocumentBody } from '../../lib/project/content';
-import { buildStandaloneSite, renderHtmlShell, renderPage } from '../../lib/project/render-site';
+import { buildStandaloneSite, renderHtmlShell, renderPage, renderPreviewShell } from '../../lib/project/render-site';
 import type { SiteProject } from '../../lib/project/schema';
 
 function edit(project: SiteProject, command: EditCommand) {
@@ -229,6 +229,10 @@ it('all six templates have distinct, valid structures, linked pages, SEO and mat
       renderPage(p, page, { sanitize: sanitizeServerHtml, editable: true }),
       true,
     );
+    const { shell, css } = renderPreviewShell(p, page);
+    const body = renderPage(p, page, { sanitize: sanitizeServerHtml, editable: true });
+    expect(shell.replace('<style></style>', () => '<style>' + css + '</style>')
+      .replace('<body></body>', () => '<body>' + body + '</body>')).toBe(preview);
     expect(preview).toContain(html.split('<style>')[1].split('</style>')[0]);
     expect(html).not.toContain('data-editor-');
     if (index === 4) expect(html).toContain('<math');
