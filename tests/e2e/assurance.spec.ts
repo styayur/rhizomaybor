@@ -1,6 +1,74 @@
 import demo from '../../examples/project/rhizomaybor.project.json';
 import { test, expect } from '@playwright/test';
 
+test('preview handles input in the first frame with rendered content', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('load', event => {
+      const frame = event.target;
+      if (!(frame instanceof HTMLIFrameElement) || frame.dataset.testid !== 'site-preview') return;
+      const doc = frame.contentDocument;
+      if (doc?.URL !== 'about:srcdoc') return;
+      // A locator click waits for stability and would miss this race.
+      requestAnimationFrame(() => doc.querySelector('h1')?.click());
+    }, true);
+  });
+  await page.goto('/editor/');
+  const preview = page.frameLocator('[data-testid=site-preview]');
+  await expect(preview.locator('.component-hero.rhizomaybor-editor-active h1')).toBeVisible();
+  await expect(page.getByTestId('save-project')).toHaveText('Saved');
+});
+
+test('canvas controls leave the entire preview reachable', async ({ page }) => {
+  await page.goto('/editor/');
+  const preview = page.getByTestId('site-preview');
+  const dock = page.locator('.ed-dock');
+  await page.frameLocator('[data-testid=site-preview]').locator('h1').first().waitFor();
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await expect(dock).toBeInViewport({ ratio: 1 });
+    const box = (await preview.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
+    expect(await preview.evaluate(frame => {
+      const rect = frame.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 20) === frame;
+    })).toBe(true);
+  }
+  await page.getByTestId('device-mobile').click();
+  await expect(page.getByTestId('preview-shell')).toHaveAttribute('data-device', 'mobile');
+});
+
+test('selection handles track the active block without creating edits', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/editor/');
+  const frame = page.frameLocator('[data-testid=site-preview]');
+  const drag = page.getByRole('button', { name: 'Drag component' });
+  await frame.locator('h1').first().waitFor();
+  await expect(drag).toBeHidden();
+  const checkPosition = async () => {
+    await expect(drag).toBeVisible();
+    await expect.poll(async () => {
+      const block = await frame.locator('.rhizomaybor-editor-active').boundingBox();
+      const handle = await drag.boundingBox();
+      if (!block || !handle) return Infinity;
+      const y = Math.max(52, Math.min(790, block.y + block.height / 2 - 30));
+      return Math.abs(handle.y - y);
+    }).toBeLessThan(2);
+  };
+  await frame.locator('h1').first().click();
+  await checkPosition();
+  await frame.locator('.collection h2').first().click();
+  await checkPosition();
+  await frame.locator('.collection h2').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+  await checkPosition();
+  await frame.locator('nav .brand').first().click();
+  await expect(drag).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Resize width' })).toBeHidden();
+  await frame.locator('h1').first().click();
+  await checkPosition();
+  await expect(page.getByTestId('save-project')).toHaveText('Saved');
+  await expect(page.getByRole('button', { name: 'Undo (Ctrl+Z)' })).toBeDisabled();
+});
+
 test('invalid titles cannot rotate a good desktop save or its backup', async ({ page }) => {
   const writes: string[] = [];
   await page.exposeFunction('captureWrite', (text: string) => {

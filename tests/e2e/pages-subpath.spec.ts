@@ -23,17 +23,41 @@ test('GitHub Pages subpath build loads the garden and visual editor', async ({ b
     await expect(page.locator('body')).toContainText('Alex Example');
     await expect(page.locator('a[href="/writing/"]')).toHaveCount(0);
 
-    await expect(page.getByRole('link', {name:'RSS',exact:true})).toHaveAttribute('href','/rhizomaybor/feed.xml');
+    const prefetches: string[] = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/rhizomaybor/feed.xml/') ||
+          (path === '/rhizomaybor/feed.xml' && request.headers()['next-router-prefetch'])) {
+        prefetches.push(request.url());
+      }
+    });
+    const rss = page.getByRole('link', { name: 'RSS', exact: true });
+    await expect(rss).toHaveAttribute('href', '/rhizomaybor/feed.xml');
+    await rss.hover();
+    await page.waitForLoadState('networkidle');
     await page.goto('http://127.0.0.1:4175/rhizomaybor/writing/building-a-garden/');
-    const leaf = page.getByRole('img', {name: 'A simple leaf illustration'});
+    const leaf = page.getByRole('img', { name: 'A simple leaf illustration' });
     await expect(leaf).toHaveAttribute('src', '/rhizomaybor/garden-assets/leaf.svg');
     await expect.poll(() => leaf.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await page.reload();
+    await rss.hover();
+    await page.waitForLoadState('networkidle');
+    expect(prefetches).toEqual([]);
+    const feed = await page.request.get(new URL('/rhizomaybor/feed.xml', page.url()).href);
+    expect(feed.ok()).toBe(true);
+    expect(await feed.text()).toContain('<rss ');
     await expect.poll(() => leaf.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
     await page.goto('http://127.0.0.1:4175/rhizomaybor/editor/');
     await expect(page.getByTestId('open-export')).toBeVisible();
     await expect(page.getByTestId('site-preview')).toBeVisible();
+    for (const weight of [400, 600]) {
+      const font = page.locator('link[rel="preload"][as="font"][href*="inter-latin-' + weight + '-normal"]');
+      await expect(font).toHaveCount(1);
+      const href = await font.getAttribute('href');
+      expect(href).toMatch(/^\/rhizomaybor\/_next\/static\/media\/.+\.woff2$/);
+      expect((await page.request.get(new URL(href!, page.url()).href)).ok()).toBe(true);
+    }
     const scriptSources = await page.locator('script[src]').evaluateAll((scripts) => scripts.map((script) => (script as HTMLScriptElement).getAttribute('src') ?? ''));
     expect(scriptSources.length).toBeGreaterThan(0);
     expect(scriptSources.every((source) => source.startsWith('/rhizomaybor/'))).toBe(true);

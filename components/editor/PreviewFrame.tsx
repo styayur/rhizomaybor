@@ -3,7 +3,7 @@
 import { useCallback, useImperativeHandle, useLayoutEffect, useState, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import type { SiteProject } from '@/lib/project/schema';
-import { renderHtmlShell, renderPage } from '@/lib/project/render-site';
+import { renderPreviewShell, renderPage } from '@/lib/project/render-site';
 import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
 import { usesMath,loadMath,type FormulaRenderer } from '@/lib/project/content';
@@ -120,12 +120,32 @@ export function PreviewFrame(props: PreviewFrameProps) {
   useLayoutEffect(()=>{
     if(needMath)void loadMath().then(renderer=>setMath(()=>renderer)).catch(()=>latest.current.onMessage('Formula renderer unavailable. Source preserved.','error'));
   },[needMath]);
-  const html = useMemo(() => {
+  const { shell, css, body } = useMemo(() => {
     const page = visible.pages.find(p => p.id === pageId) ?? visible.pages[0];
-    return renderHtmlShell(visible, page, renderPage(visible, page, {
+    const body = renderPage(visible, page, {
       sanitize: sanitizeBrowserHtml, publicOnly: false, editable: true, math,
-    }), true);
-  }, [visible, pageId,math]);
+    });
+    return { ...renderPreviewShell(visible, page), body };
+  }, [visible, pageId, math]);
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current!;
+    const populate = () => {
+      const next = frame.contentDocument;
+      // Only populate our own scriptless document, after its CSP is active.
+      // The markup comes from the same sanitized renderer as the full page.
+      if (!next || next.URL !== 'about:srcdoc' || frame.sandbox.value !== 'allow-same-origin') return;
+      next.head.querySelector('style')!.textContent = css;
+      next.body.innerHTML = body;
+      // Bind the scriptless frame's input listeners in this load event.
+      // Otherwise its first visible frame can accept a click before React
+      // commits the document and runs the listener layout effect.
+      flushSync(() => setDoc(next));
+    };
+    frame.addEventListener('load', populate);
+    frame.srcdoc = shell;
+    return () => frame.removeEventListener('load', populate);
+  }, [shell, css, body]);
 
   const selectionBar = useCallback((force = false) => {
     const el = editing.current;
@@ -414,16 +434,33 @@ export function PreviewFrame(props: PreviewFrameProps) {
     selectionBar();
   }
 
+  const dock = useMemo(() => (
+    <div className="ed-popover ed-dock z-10 mb-2 flex shrink-0 items-center self-center">
+      {(['desktop', 'tablet', 'mobile', 'fit'] as const).map(item =>
+        <button key={item} data-testid={'device-' + item} onClick={() => onDevice(item)}
+          aria-pressed={device === item} className="ed-btn">{item === 'fit' ? 'Fit width' : item[0].toUpperCase() + item.slice(1)}</button>)}
+      <span className="mx-1 h-4 w-px bg-line" />
+      <button className="ed-btn" title="Insert (/)" aria-label="Insert" data-testid="insert" onClick={() => latest.current.onInsert(latest.current.selection)}>＋</button>
+      <button className="ed-btn" title="Properties (])" aria-label="Properties" data-testid="inspector-expand" onClick={() => latest.current.onInspect()}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.4"><path d="M1 5h4m3 0h7M1 11h8m3 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></svg>
+      </button>
+      <button className="ed-btn" aria-label="More actions" title="More actions (Shift+F10)" onClick={e => latest.current.onContext(latest.current.selection, { x: e.clientX, y: e.clientY })}>•••</button>
+    </div>
+  ), [device, onDevice]);
+
   const widths = { desktop: 1440, tablet: 820, mobile: 390, fit: '100%' };
-  return <div className="relative h-full overflow-auto bg-bg p-2 md:p-3"
+  // Give the dock its own row so it cannot intercept input in the preview.
+  // Wide device previews scroll independently of the controls.
+  return <div className="flex h-full flex-col bg-bg"
     onContextMenu={event => {
       event.preventDefault();
       props.onContext({ kind: 'page', pageId }, { x: event.clientX, y: event.clientY });
     }}>
+    <div className="relative min-h-0 flex-1 overflow-auto p-2 md:p-3">
     <div data-testid="preview-shell" data-device={device} className="relative mx-auto h-full overflow-hidden rounded-md bg-white"
       style={{ width: widths[device] }}>
       <iframe ref={frameRef} title="Rhizomaybor visual website preview" data-testid="site-preview"
-        sandbox="allow-same-origin" srcDoc={html} onLoad={() => setDoc(frameRef.current!.contentDocument!)}
+        sandbox="allow-same-origin"
         className="block h-full w-full border-0" />
       {surface && doc && <FrameSurface doc={doc} pageId={pageId} activate={props.onActivate} context={props.onContext}
         select={(hit,shift)=>shift && hit.kind==='component'?props.toggle(hit):props.onSelect(hit)}
@@ -437,9 +474,10 @@ export function PreviewFrame(props: PreviewFrameProps) {
         }}}
         onBlur={e=>{overlay.save(e.currentTarget.value);setOverlay(undefined);setFrozen(undefined)}}/>}
     </div>
-    {doc && !frozen && selection.kind==='component' && selection.card==null && <Handles
-      doc={doc} target={selection} apply={props.apply} at={props.at} cancel={cancelMove}
-      begin={()=>beginMove(selection.componentId)}
+    </div>
+    {doc && !frozen && <Handles
+      doc={doc} target={selection.kind==='component' && selection.card==null ? selection : undefined} apply={props.apply} at={props.at} cancel={cancelMove}
+      begin={beginMove}
       over={(x,y)=>handlePoint(x,y,false)} drop={(x,y)=>handlePoint(x,y,true)}/>}
     {gap && <button className="ed-btn-primary fixed z-20 -translate-x-1/2 -translate-y-1/2 rounded-full"
       aria-label="Insert here" style={{ left: gap.x, top: gap.y }} onClick={() => { props.onInsert(gap.target); setGap(undefined); }}>+</button>}
@@ -450,16 +488,6 @@ export function PreviewFrame(props: PreviewFrameProps) {
         ['formatBlock', 'P', 'Paragraph', 'p'], ['createLink', 'Link', 'Add link'], ['unlink', '×', 'Remove link'],
       ].map(([cmd, label, title, arg]) => <button key={title} className="ed-btn" title={title} aria-label={title} onClick={() => format(cmd, arg)}>{label}</button>)}
     </div>}
-    <div className="ed-popover ed-dock fixed bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center">
-      {(['desktop', 'tablet', 'mobile', 'fit'] as const).map(item =>
-        <button key={item} data-testid={'device-' + item} onClick={() => onDevice(item)}
-          aria-pressed={device === item} className="ed-btn">{item === 'fit' ? 'Fit width' : item[0].toUpperCase() + item.slice(1)}</button>)}
-      <span className="mx-1 h-4 w-px bg-line" />
-      <button className="ed-btn" title="Insert (/)" aria-label="Insert" data-testid="insert" onClick={() => props.onInsert(selection)}>＋</button>
-      <button className="ed-btn" title="Properties (])" aria-label="Properties" data-testid="inspector-expand" onClick={props.onInspect}>
-        <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" stroke="currentColor" fill="none" strokeWidth="1.4"><path d="M1 5h4m3 0h7M1 11h8m3 0h3"/><circle cx="6" cy="5" r="2"/><circle cx="10" cy="11" r="2"/></svg>
-      </button>
-      <button className="ed-btn" aria-label="More actions" title="More actions (Shift+F10)" onClick={e => props.onContext(selection, { x: e.clientX, y: e.clientY })}>•••</button>
-    </div>
+    {dock}
   </div>;
 }
