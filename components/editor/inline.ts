@@ -1,8 +1,8 @@
-import type { EditorSelection } from '@/lib/project/editor-types';
-import type { Component, SiteProject } from '@/lib/project/schema';
-import { analyzeHtml } from '@/lib/project/html-policy';
-import { sanitizeBrowserHtml } from '@/lib/project/html-browser';
-import { updateComponentProperty, updateContentDocument } from '@/lib/project/editor-state';
+import type { EditorSelection } from '../../lib/project/editor-types';
+import type { Component, SiteProject } from '../../lib/project/schema';
+import { analyzeHtml } from '../../lib/project/html-policy';
+import { sanitizeBrowserHtml } from '../../lib/project/html-browser';
+import { updateComponentProperty, updateContentDocument } from '../../lib/project/editor-state';
 
 export type ComponentTarget = Extract<EditorSelection, { kind: 'component' }>;
 
@@ -26,6 +26,10 @@ export const sectionSelector = 'body > main > section[data-editor-kind="section"
 export const navSelector = 'body > nav > .nav-links > [data-editor-kind="navigation"]';
 export const cardSelector = componentSelector + ' > .card-grid > article[data-card-index]';
 
+// Pointer selection already resolved its wrapper. Reuse it for the outline
+// and handles without indexing every block on the first click in a document.
+const lastHit = new WeakMap<Document, { selection: ComponentTarget; root: HTMLElement }>();
+
 export function hitTest(target: HTMLElement, pageId: string): EditorSelection {
   const component = target.closest<HTMLElement>(componentSelector);
   const sectionId = target.closest<HTMLElement>(sectionSelector)?.dataset.editorId;
@@ -34,8 +38,10 @@ export function hitTest(target: HTMLElement, pageId: string): EditorSelection {
     const root = card ?? component;
     const field = Object.entries(fields[component.dataset.componentType!] ?? {}).find(([, selector]) =>
       root.querySelector(':scope > ' + selector)?.contains(target))?.[0];
-    return { kind: 'component', pageId, sectionId, componentId: component.dataset.editorId!,
+    const selection: ComponentTarget = { kind: 'component', pageId, sectionId, componentId: component.dataset.editorId!,
       field, card: card ? Number(card.dataset.cardIndex) : undefined };
+    lastHit.set(target.ownerDocument, { selection, root });
+    return selection;
   }
   if (sectionId) return { kind: 'section', sectionId, pageId };
   const navigationItemId = target.closest<HTMLElement>(navSelector)?.dataset.editorId;
@@ -59,6 +65,10 @@ export function componentIndex(doc: Document) {
 
 export function selectedNode(doc: Document, selection: EditorSelection) {
   if (selection.kind === 'component') {
+    const hit = lastHit.get(doc);
+    if (hit?.selection === selection && hit.root.isConnected && hit.root.ownerDocument === doc) {
+      return hit.root;
+    }
     const root = componentIndex(doc).get(selection.componentId);
     return selection.card == null ? root : root?.querySelector<HTMLElement>(':scope > .card-grid > [data-card-index="' + selection.card + '"]');
   }
