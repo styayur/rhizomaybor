@@ -6,9 +6,7 @@ import { siteProjectSchema, type SiteProject } from '@/lib/project/schema';
 import { transact, type EditCommand } from '@/lib/project/commands';
 import { locate, parents, resolveNode } from '@/lib/project/tree';
 import type { Breakpoint } from '@/lib/project/design';
-import { MovePanel } from './DesignTools';
 import dynamic from 'next/dynamic';
-import { TemplatePicker } from './TemplatePicker';
 import { findComponent, createPage, createEditorState, editorReducer, isDirty, projectFingerprint, moveSection, moveCard, updateComponentProperty, updateComponentSettings, updateSection, updatePage, updateTheme, updateContentDocument, removeSection, addContentDocument, type ThemePatch } from '@/lib/project/editor-state';
 import { generateId, COMPONENT_BY_TYPE, createSection } from '@/lib/project/registry';
 import { importProjectJson, serializeProject, downloadText } from '@/lib/project/project-io';
@@ -20,12 +18,10 @@ import { analyzeHtml } from '@/lib/project/html-policy';
 import { createExportPlan } from '@/lib/project/export';
 import type { EditorSelection, PreviewDevice } from '@/lib/project/editor-types';
 import { chooseDesktopDirectory, isDesktopRuntime, loadDesktopProject, resolveDesktopRoot, saveDesktopProject, writeDesktopFiles } from '@/lib/desktop';
-import { StructurePanel } from './StructurePanel';
 import { ActionMenu, Inserter, type Action, type Position } from './Actions';
 import { inlineField } from './inline';
 import type { Point, CanvasHandle } from './PreviewFrame';
 import type { Inspect } from './Inspector';
-import { Inspector } from './Inspector';
 import { PreviewFrame } from './PreviewFrame';
 import { ContentEditor } from './ContentEditor';
 import { ExportDialog } from './ExportDialog';
@@ -33,6 +29,11 @@ import { EditorInfoPanel } from './EditorInfoPanel';
 import { cn } from '@/lib/utils';
 
 const Library = dynamic(() => import('./Library'));
+const PageMap = dynamic(() => import('./PageMap'));
+const StructurePanel = dynamic(() => import('./StructurePanel').then(m=>m.StructurePanel));
+const TemplatePicker = dynamic(() => import('./TemplatePicker').then(m=>m.TemplatePicker));
+const Inspector = dynamic(() => import('./Inspector').then(m=>m.Inspector));
+const MovePanel = dynamic(() => import('./DesignTools').then(m=>m.MovePanel));
 const DEMO_PROJECT = siteProjectSchema.parse(demoRaw);
 const EDITOR_THEME_KEY = 'rhizomaybor.editor.theme';
 
@@ -69,7 +70,7 @@ export function EditorShell() {
     setBatch(previous => previous.length ? [] : previous);
   };
   const [device, setDevice] = useState<PreviewDevice>('fit');
-  const [panel, setPanel] = useState<{kind:'library'} | {kind:'templates'} | {kind:'move'; id:string} | { kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
+  const [panel, setPanel] = useState<{kind:'library'} | {kind:'map'} | {kind:'templates'} | {kind:'move'; id:string} | { kind: 'tree' } | { kind: 'inspect'; initial: Inspect } | { kind: 'insert'; position: Position } | null>(null);
   const [menu, setMenu] = useState<{ kind: 'context' | 'project'; point: Point } | null>(null);
   const [sourceMode, setSourceMode] = useState(false);
   const canvas = useRef<CanvasHandle>(null);
@@ -416,7 +417,7 @@ const project = state.project;
     const result=transact(project,page.id,command);
     if (!result.ok) {notify(result.error,'error');return false;}
     replaceWithHistory(result.project,command.op);
-    if (command.op==='design'||command.op==='editDefinition'||command.op==='forget') return true;
+    if (command.op==='design'||command.op==='editDefinition'||command.op==='forget'||command.op==='bind') return true;
     const nextPage=result.project.pages.find(p=>p.id===page.id)!;
     const id=result.event.ids[0];
     const place=id && locate(nextPage,id);
@@ -528,6 +529,7 @@ const project = state.project;
     add('export', 'Export', () => { close(); setShowExport(true); });
     add('preview', 'Preview', openStandalonePreview);
     add('tree', 'Page structure', () => setPanel({ kind: 'tree' }));
+    add('map','Page map',()=>setPanel({kind:'map'}));
     add('page', 'Page settings', () => inspect(pageTarget));
     add('theme', 'Site theme', () => inspect(pageTarget, 'theme'));
     add('insert', 'Insert component', () => insert(target));
@@ -616,6 +618,10 @@ const project = state.project;
     setMenu({ point, kind: 'context' });
   };
   const activate = (target: EditorSelection) => {
+    if (target.kind === 'component' && target.field && locate(page,target.componentId)?.node.bindings?.[target.field]) {
+      inspect(target);
+      return;
+    }
     const available = actions(target);
     (available.edit ?? available.replace ?? available.content ?? available.properties).run();
   };
@@ -625,7 +631,7 @@ const project = state.project;
     : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
 
   const keydown = (event: KeyboardEvent) => {
-    if (panel?.kind==='library') return;
+    if (panel?.kind==='library'||panel?.kind==='map'||panel?.kind==='templates') return;
     if (event.defaultPrevented || event.isComposing || showExport || showInfo || contentTarget) return;
     if (event.key === 'Escape') {
       close();
@@ -690,6 +696,9 @@ const project = state.project;
           onClick={() => panel?.kind === 'tree' ? commandsRef.current.close() : commandsRef.current.run('tree')}>
           <span className="truncate">{page.title || page.slug}</span>⌄
         </button>
+        <button className="ed-btn" title="Page map" aria-label="Page map" aria-haspopup="dialog" onClick={() => commandsRef.current.run('map')}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true"><path d="M1.5 2h5v7h-5zM9.5 2h5v3h-5zM1.5 12h5v2h-5zM9.5 8h5v6h-5z"/></svg>
+        </button>
         <div className="ml-auto flex items-center gap-0.5">
           <IconButton label="Undo (Ctrl+Z)" onClick={() => commandsRef.current.run('undo')} disabled={state.past.length === 0}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M6.5 3.5 3 6.75 6.5 10" /><path d="M3 6.75h6.75a3.25 3.25 0 0 1 0 6.5H7.25" /></svg>
@@ -727,6 +736,11 @@ const project = state.project;
           onImportAssets={files => void importAssets(files)} onAsset={(id, status) => replaceWithHistory({
             ...project, assets: project.assets.map(a => a.id === id ? { ...a, status } : a),
           }, 'changed asset visibility')} onCollapse={close} />}
+        {panel?.kind==='map' && <PageMap page={page} project={project} selection={selection} close={close}
+          focus={(target,edit) => {
+            if (edit) inspect(target); else { close(); setSelection(target); }
+            canvas.current?.reveal(target);
+          }}/>}
         {panel?.kind==='library' && <Library project={project} page={page} selected={selection.kind==='component'?selected:[]} apply={apply} close={close} />}
         {panel?.kind==='templates' && <TemplatePicker close={close} choose={next=>{
           if(dirty&&!window.confirm('Start a new project? Undo can restore your previous project.'))return;
@@ -745,7 +759,7 @@ const project = state.project;
         <main ref={canvasRegion} tabIndex={-1} aria-label="Editor canvas" className="min-w-0 flex-1">
           <PreviewFrame handle={canvas} project={project} pageId={page.id} device={device} onDevice={setDevice} selected={selected} toggle={toggle} apply={apply} at={at}
             selection={selection} onSelect={select} onContext={context} onKey={keydown} onActivate={activate} onSource={openComponentContent}
-            onInput={(group, updater) => dispatch({ type: 'update-project', group, updater, label: 'edited in place' })}
+            onInput={(group, updater) => dispatch({ type: 'inline', group, updater, label: 'edited in place' })}
             onInsert={insert} onInspect={() => run('properties')}
             onReorderSection={(from, to) => replaceWithHistory(moveSection(project, page.id, from, to), 'reordered sections')}
             onReorderCard={(id, component, from, to) => replaceWithHistory(moveCard(project, page.id, id, component, from, to), 'reordered cards')}

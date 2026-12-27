@@ -1,5 +1,7 @@
 import type { EditorSelection } from '../../lib/project/editor-types';
-import type { Component, SiteProject } from '../../lib/project/schema';
+import type { Component, Page, Section, SiteProject } from '../../lib/project/schema';
+import { sectionProjector } from '../../lib/project/expression';
+import { walk } from '../../lib/project/tree';
 import { analyzeHtml } from '../../lib/project/html-policy';
 import { sanitizeBrowserHtml } from '../../lib/project/html-browser';
 import { updateComponentProperty, updateContentDocument } from '../../lib/project/editor-state';
@@ -76,9 +78,32 @@ export function selectedNode(doc: Document, selection: EditorSelection) {
   if (selection.kind === 'navigation') return doc.querySelector<HTMLElement>(navSelector + '[data-editor-id="' + CSS.escape(selection.navigationItemId) + '"]');
 }
 
+const projectLive = sectionProjector();
+const lastSections = new WeakMap<Document, Set<Section>>();
+
+// Preserve the active native selection and composition. The first projection
+// synchronizes this frame, subsequent keystrokes visit changed sections only.
+export function syncExpressions(doc: Document, page: Page) {
+  const previous = lastSections.get(doc);
+  for (const section of page.sections) {
+    if (previous?.has(section)) continue;
+    const output = projectLive(section);
+    if (output === section) continue;
+    for (const {node} of walk(output.components)) {
+      for (const key of Object.keys(node.bindings ?? {})) {
+        const root = componentIndex(doc).get(node.id);
+        const element = root?.querySelector(':scope > ' + fields[node.type][key]);
+        const value = String(node.props[key].value);
+        if (element && element.textContent !== value) element.textContent = value;
+      }
+    }
+  }
+  lastSections.set(doc,new Set(page.sections));
+}
+
 export function inlineField(project: SiteProject, component: Component, target: ComponentTarget) {
   const key = target.field;
-  if (!key || !fields[component.type]?.[key]) return;
+  if (!key || !fields[component.type]?.[key] || component.bindings?.[key]) return;
   const linked = component.type === 'richText' && project.contentDocuments.find(d => d.id === component.props.documentId?.value);
   const items = component.props.items?.value;
   const card = target.card != null && Array.isArray(items) ? items[target.card] : undefined;

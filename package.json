@@ -1,6 +1,6 @@
 {
   "name": "rhizomaybor",
-  "version": "0.9.0",
+  "version": "0.15.0",
   "private": false,
   "description": "A reusable, constrained visual editor and static website builder for digital gardens and personal sites.",
   "scripts": {

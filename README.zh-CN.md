@@ -10,7 +10,9 @@
 
 [用户指南](docs/user-guide.md) · [English](README.md)
 
-**v0.9.0 · Composability** — 保存可复用片段、复制子树，或把已发布页面导出为 Markdown 和 HTML。[组合指南](docs/user-guide.md#fragment-library) · [发行变更](CHANGELOG.md#090---2026-12-26)
+**v0.15.0 · Synthesis** — 选择 **New from template → Last ferry（末班渡船）**，改写潮名，用 Page map 追踪题注，调节宽度让五则观察重新排列。[联动笔记](docs/user-guide.md#connected-notebooks) · [本地操作 API 和 CLI](docs/operations.md) · [发行变更](CHANGELOG.md#0150---2026-12-27)
+
+请用 v0.15.0 重开带有联动字段和自适应布局的作品。降级前保留可编辑的备份。安装依赖后执行 `node --import tsx scripts/operate.ts describe` 查看本地 JSON 协议。
 
 导入支持无加密、无链接的 7z 项目，压缩与展开体积上限均为 256 MiB，条目上限为 10,000。网站媒体使用本地文件或嵌入数据。
 

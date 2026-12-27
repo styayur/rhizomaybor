@@ -12,6 +12,18 @@ Open `http://localhost:3000/editor/`.
 
 The initial project is the generated Rhizomaybor demo. Open the project name and choose **Import** to open a project JSON or project `.7z` archive.
 
+## Connected notebooks
+
+Open the project menu and choose **New from template → Last ferry**. Double-click *Slack water* and type a new tide name. The running head changes to capitals and the closing quotation follows in sentence case. Both remain ordinary text in a published website. **Start from scratch** gives you one empty, publishable section instead.
+
+1. Insert two headings in one section. Select the second and press **]** for Properties. Choose **Connect heading**, a source, and a transformation. Add a prefix or suffix and apply. A source can itself follow another field. Count measures Unicode code points, including spaces. Derived text is limited to 4,096 UTF-16 units and chains to 32 steps.
+2. Open **Page map** beside the page name. Each tile shows a section, its publication state and the number of connections. Choose a section to see nested blocks. Choose a block to return to the canvas or follow ↖ to inspect the source. Double-clicking a connected title opens its properties. **Unlink** keeps the displayed result. Undo restores the connection.
+3. Select the container of five observations. In **Layout → Adaptive rows**, try Balance, Lead and Alternate. Vary the preview width or the container's own width. The minimum column size sets when rows change. Switch Columns back to a number or auto-fit to exit. [Examples and constraints](morphogenesis.md).
+
+Connections use local visible text in one section. Keep connected blocks together when moving or copying them. Unlink before deleting a referenced source or turning connected blocks into a shared fragment. URLs, media, linked documents and rich HTML cannot be used as sources. This prevents connections crossing publication boundaries.
+
+Save an editable JSON or project archive before moving between versions. Use v0.15.0 for connected fields and adaptive rows. Earlier editors may show the original value, reject the new style, or fail to maintain connections on copy. Website and prose exports flatten calculated text. The [local operations protocol](operations.md) offers the same edits without the browser.
+
 ## Workspace appearance
 
 The editor chrome defaults to a light paper appearance and is independent from the site theme you are editing: the toolbar's moon/sun control switches the editor between light and dark, and the choice is remembered per browser. The **i** button gathers version, format, storage, export and shortcut notes; warnings, errors and unsaved state always stay visible in the workspace itself and are never hidden inside it.

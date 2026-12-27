@@ -36,7 +36,7 @@ export function portable(input: unknown): Fragment {
   const fragment = fragmentSchema.parse(input);
   const ids = new Set<string>();
   for (const { node } of walk([fragment.root])) {
-    if (!COMPONENT_BY_TYPE.has(node.type) || node.sharedId || ids.has(node.id)) {
+    if (!COMPONENT_BY_TYPE.has(node.type) || node.sharedId || node.bindings || ids.has(node.id)) {
       throw Error('A portable fragment needs known, independent blocks with unique IDs.');
     }
     ids.add(node.id);

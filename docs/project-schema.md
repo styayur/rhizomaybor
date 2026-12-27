@@ -1,5 +1,7 @@
 # Project Schema
 
+Synthesis retains Schema 0.5.0. A local component may have `bindings` keyed by destination field name. Each entry contains a source `id`, source `key`, `transform` (mirror, uppercase or count), `prefix` and `suffix`. Consult the [generated input contract](contracts/project-0.5.0.json) and run [semantic validation](operations.md) to check references. Only exposed text ports within the same section qualify. Adaptive grids add three values to `columns` and optional `trackMin` in the existing breakpoint layers. See [compatibility and backup advice](user-guide.md#connected-notebooks).
+
 Rhizomaybor v0.9.0 retains `schemaVersion: "0.5.0"`.
 
 The canonical file is `rhizomaybor.project.json`. The desktop shell also stores a copy at `.rhizomaybor/project.json`.

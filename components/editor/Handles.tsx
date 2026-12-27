@@ -13,6 +13,7 @@ type Rect = {
 };
 export function Handles({
   doc,
+  css,
   target,
   apply,
   at,
@@ -22,6 +23,7 @@ export function Handles({
   cancel,
 }: {
   doc: Document;
+  css: string;
   target?: ComponentTarget;
   apply: ApplyEdit;
   at: Breakpoint;
@@ -110,7 +112,9 @@ export function Handles({
       win.removeEventListener('keydown', escape);
       window.removeEventListener('keydown', escape);
     };
-  }, [doc, target, cancel]);
+  // A rule on an ancestor or a previous sibling can move the selection
+  // without resizing it. Re-arm the observer on stylesheet changes too.
+  }, [doc, css, target, cancel]);
   const setWidth = (value: number) =>
     target && apply({ op: 'design', at, ids: [target.componentId], patch: { width: value + '%' } });
   return (

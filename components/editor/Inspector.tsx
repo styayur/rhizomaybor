@@ -1,6 +1,7 @@
 'use client';
 
 import { findComponent } from '@/lib/project/editor-state';
+import { Connections } from './Connections';
 import { resolveNode } from '@/lib/project/tree';
 import { DesignTools, SharedTools, type ApplyEdit } from './DesignTools';
 import type { Breakpoint } from '@/lib/project/design';
@@ -81,6 +82,8 @@ export function Inspector(props: Props) {
         {tab === 'content' && <>
           {component && definition && <div className="space-y-4">
             {raw && <SharedTools node={raw} project={project} apply={props.apply}/>}
+            {raw && section && page && <Connections key={raw.id} node={raw} section={section} apply={props.apply}
+              follow={(componentId, field) => onSelect({kind:'component', pageId:page.id, sectionId:section.id, componentId, field})} />}
             <div className="flex items-center justify-between"><button type="button" onClick={() => onDeleteComponent(section!.id, component.id)} className="text-[12px] text-danger/80 hover:text-danger">Remove</button></div>
 {component.type === 'image' && (() => {
               const settings = component.settings;
@@ -96,6 +99,7 @@ export function Inspector(props: Props) {
               </>;
             })()}
             {definition.properties.map((property) => {
+              if (component.bindings?.[property.key]) return null;
               const value = component.props[property.key]?.value;
               if (component.type === 'richText' && componentPropertyString(component, 'documentId') && ['format','body'].includes(property.key)) return null;
               if (property.type === 'card-list') {

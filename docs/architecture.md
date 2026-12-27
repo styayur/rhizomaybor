@@ -68,6 +68,10 @@ Knowledge and external import metadata can remain in open document metadata and 
 
 ### 4. Rendering
 
+[Connections](../lib/project/expression.ts) resolve visible text within a single section before projection. Each field has at most one incoming edge. The validator rejects missing ports, shared roots, cycles and chains beyond 32 steps. Branches may fan out. Page and subtree copies remap internal edges. The JSON stores input and rule separately. Unlink captures the current value. Only the immutable inline path shares unchanged section identities with history. Its preview updates connected text nodes while preserving the active native input. Import and static export recompute from the supplied document.
+
+The [adaptive row compiler](morphogenesis.md) uses the direct child count to emit scoped Grid and container rules. CSS-only edits can retain the frame. The [page map](user-guide.md#connected-notebooks) changes from section summaries to nested blocks to an editable source. The [Node protocol](operations.md) reuses the transaction engine and emits revisions, selections, allocations and reversible snapshot changes. See the [research decisions](synthesis.md).
+
 `lib/project/render-site.ts` is a pure HTML renderer shared by:
 
 - editor preview;

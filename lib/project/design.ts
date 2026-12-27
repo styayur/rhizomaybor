@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRhythm, rhythmCss, rhythms } from './rhythm';
 
 // The inspector, JSON reader and CSS compiler share this vocabulary. Never interpolate
 // selectors, arbitrary declarations, URLs or unconstrained strings from project data.
@@ -12,7 +13,8 @@ export const choices = {
   wrap: ['wrap', 'nowrap'],
   align: ['start', 'center', 'end', 'stretch', 'baseline'],
   justify: ['start', 'center', 'end', 'space-between', 'space-around', 'space-evenly'],
-  columns: ['auto-fit'],
+  columns: ['auto-fit', ...rhythms],
+  trackMin: [],
   rows: [],
   gap: [],
   padding: [],
@@ -48,6 +50,7 @@ const property: Record<StyleKey, string> = {
   align: 'align-items',
   justify: 'justify-content',
   columns: 'grid-template-columns',
+  trackMin: '--rz-track-min',
   rows: 'grid-template-rows',
   gap: 'gap',
   padding: 'padding',
@@ -78,6 +81,7 @@ export function validStyle(key: StyleKey, value: unknown): value is string {
   if (typeof value !== 'string' || !Object.hasOwn(choices, key)) return false;
   if ((choices[key] as string[]).includes(value)) return true;
   if (choices[key] === paint) return /^#[\da-f]{6}$/i.test(value);
+  if (key === 'trackMin') return /^\d{3}px$/.test(value) && parseInt(value) >= 120 && parseInt(value) <= 640;
   if (key === 'columns' || key === 'rows') return /^(?:[1-9]|1[0-2])$/.test(value);
   if (key === 'lineHeight') return /^[123](\.\d{1,2})?$/.test(value) && Number(value) <= 3;
   if (
@@ -134,6 +138,7 @@ export function combineDesign(original?: Design, patch?: Design): Design | undef
 
 function cssValue(k: StyleKey, v: string) {
   if (choices[k] === paint && v !== 'transparent' && !v.startsWith('#')) return 'var(--' + v + ')';
+  if (k === 'columns' && isRhythm(v)) return 'minmax(0,1fr)';
   if (k === 'columns')
     return v === 'auto-fit'
       ? 'repeat(auto-fit,minmax(min(100%,16rem),1fr))'
@@ -145,14 +150,36 @@ function cssValue(k: StyleKey, v: string) {
   return v;
 }
 
-export function designCss(id: string, design?: Design) {
+// Keep layout rules within their viewport layers. A phone overriding the
+// columns with a fixed grid must also lose every inherited child span.
+function adaptiveCss(selector: string, design: Design, count: number) {
+  if (!Number.isInteger(count) || count < 1 || count > 48) return '';
+  if (!breakpoints.some((bp) => isRhythm(design[bp]?.columns))) return '';
+  const ranges = ['(width > 960px)', '(540px < width <= 960px)', '(width <= 540px)'];
+  const layouts = new Map<string, { css: string; queries: string[] }>();
+  breakpoints.forEach((bp, index) => {
+    const { display, columns, trackMin, gap } = cascade(design, bp);
+    if (display !== 'grid' || !isRhythm(columns)) return;
+    const min = validStyle('trackMin', trackMin) ? parseInt(trackMin) : 220;
+    const gutter = validStyle('gap', gap) ? gap : '16px';
+    const key = [columns, min, gutter].join('/');
+    const layout = layouts.get(key) ?? { css: rhythmCss(selector, count, columns, min, gutter), queries: [] };
+    layout.queries.push(ranges[index]);
+    layouts.set(key, layout);
+  });
+  return Array.from(layouts.values(), ({ css, queries }) =>
+    queries.length === breakpoints.length ? css : '@media' + queries.join(',') + '{' + css + '}',
+  ).join('');
+}
+
+export function designCss(id: string, design?: Design, childCount = 0) {
   if (!design || !/^[a-z][a-z0-9_-]{2,95}$/.test(id)) return '';
   const selector = '[data-rz="' + id + '"]';
-  return breakpoints
+  const normal = breakpoints
     .map((bp) => {
       const style = design[bp];
       if (!style) return '';
-      const entries = keys.filter((k) => validStyle(k, style[k]));
+      const entries = keys.filter((k) => k !== 'trackMin' && validStyle(k, style[k]));
       if (!entries.length) return '';
       const decl = (k: StyleKey) => property[k] + ':' + cssValue(k, style[k]!);
       const text = entries.filter((k) =>
@@ -169,4 +196,5 @@ export function designCss(id: string, design?: Design) {
       return '@media(max-width:' + (bp === 'tablet' ? 960 : 540) + 'px){' + css + '}';
     })
     .join('');
+  return normal + adaptiveCss(selector, design, childCount);
 }

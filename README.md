@@ -10,7 +10,9 @@ An open, local-first visual publishing environment for the personal web. Arrange
 
 [User guide](docs/user-guide.md) · [简体中文](README.zh-CN.md)
 
-**v0.9.0 · Composability** — Save reusable fragments, paste subtrees, and export a published page to Markdown or HTML. [Composition guide](docs/user-guide.md#fragment-library) · [Release changes](CHANGELOG.md#090---2026-12-26)
+**v0.15.0 · Synthesis** — Try **New from template → Last ferry**. Edit one tide name, follow its captions in Page map and resize five observations into new rows. [Connected notebooks](docs/user-guide.md#connected-notebooks) · [Local operations API and CLI](docs/operations.md) · [Release changes](CHANGELOG.md#0150---2026-12-27)
+
+Use v0.15.0 to reopen connected fields and adaptive layouts. Keep an editable backup before downgrading. Discover the local JSON protocol with `node --import tsx scripts/operate.ts describe` after installing dependencies.
 
 ![Rhizomaybor visual editor](docs/assets/expressivity.png)
 

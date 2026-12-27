@@ -1,5 +1,5 @@
 import { SECTION_BY_TYPE, generateId, createComponent, createProperty, createSection, COMPONENT_BY_TYPE } from './registry';
-import { copyNode, walk } from './tree';
+import { copyNode, copyNodes, walk } from './tree';
 import type { Component, Page, Section, SiteProject, Theme } from './schema';
 
 export type ThemePatch = Partial<Omit<Theme, 'colors' | 'typography'>> & {
@@ -21,6 +21,7 @@ export type EditorAction =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'markSaved'; project?: SiteProject }
+  | { type: 'inline'; updater: (project: SiteProject) => SiteProject; label: string; group: string }
   | { type: 'update-project'; updater: (project: SiteProject) => SiteProject; label: string; group?: string };
 
 const HISTORY_LIMIT = 100;
@@ -41,6 +42,7 @@ export function projectFingerprint(project: SiteProject) {
 }
 
 export function isDirty(state: EditorState) {
+  if (state.project.updatedAt !== state.baseline.updatedAt) return true;
   return projectFingerprint(state.project) !== projectFingerprint(state.baseline);
 }
 
@@ -104,8 +106,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     };
   }
 
-  const next = action.updater(structuredClone(state.project));
-  if (projectFingerprint(next) === projectFingerprint(state.project)) return state;
+  // Only the built-in immutable field editors can reuse history branches.
+  // General update callbacks still receive an isolated draft.
+  const inline = action.type === 'inline';
+  const next = action.updater(inline ? state.project : structuredClone(state.project));
+  if (inline ? next === state.project : projectFingerprint(next) === projectFingerprint(state.project)) return state;
   return {
     ...state,
     project: setProject(next, action.label),
@@ -149,16 +154,18 @@ export function updateComponentProperty(
   componentId: string,
   key: string,
   value: unknown,
+  allocate = generateId,
 ): SiteProject {
   const page = findPage(project, pageId);
   const section = page && findSection(page, sectionId);
   const component = section && findComponent(section, componentId);
-  if (!page || !section || !component) return project;
+  if (!page || !section || !component || component.bindings?.[key]) return project;
   const existing = component.props[key] ?? project.sharedComponents?.find(d=>d.id===component.sharedId)?.root.props[key];
+  if (component.props[key] && existing?.value === value) return project;
   const nextProperty = existing
-    ? { ...existing, id:component.props[key]?.id ?? generateId('prop'), value }
+    ? { ...existing, id:component.props[key]?.id ?? allocate('prop'), value }
     : {
-        ...createProperty(key, { key, label: key, type: inferPropertyType(value) }, value),
+        ...createProperty(key, { key, label: key, type: inferPropertyType(value) }, value, allocate),
       };
   const nextComponent = { ...component, props: { ...component.props, [key]: nextProperty } };
   return replacePage(project, replaceSection(page, replaceComponent(section, nextComponent)));
@@ -394,7 +401,7 @@ export function createPage(project: SiteProject, source?: Page): Page {
     slug: '/' + id + '/', status: 'draft', order: project.pages.length,
     description: source?.description ?? '', seo: source?.seo ?? { noIndex: false },
     sections: source ? source.sections.map(section => ({
-      ...section, id: generateId('section'), components: section.components.map(cloneComponent),
+      ...section, id: generateId('section'), components: copyNodes(section.components),
     })) : [createSection()],
   };
 }
