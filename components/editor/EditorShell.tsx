@@ -611,43 +611,52 @@ const project = state.project;
     return () => { window.removeEventListener('keydown', handleKey); window.removeEventListener('pointerdown', dismiss); };
   }, []);
 
-  return (
-    <div className={cn('editor-scope relative flex h-screen flex-col overflow-hidden bg-bg text-ink', editorTheme === 'dark' && 'is-dark')} style={{ height: '100dvh' }}>
-<header className="flex shrink-0 flex-wrap items-center gap-1 bg-surface px-2 py-1.5 md:px-4">
+  // Selection and recovery updates do not change the header. Its buttons
+  // still need to dispatch against the latest committed editor state.
+  const commandsRef = useRef({ run, close, importFile });
+  useLayoutEffect(() => { commandsRef.current = { run, close, importFile }; });
+  const header = useMemo(() => (
+      <header className="flex shrink-0 flex-wrap items-center gap-1 bg-surface px-2 py-1.5 md:px-4">
         <button data-testid="project-menu" aria-haspopup="menu" className="ed-btn min-w-0 max-w-[48vw] font-semibold text-ink md:max-w-[25vw]"
           onClick={e => { const rect = e.currentTarget.getBoundingClientRect(); setPanel(null); setMenu(menu ? null : { kind: 'project', point: { x: rect.left, y: rect.bottom + 4 } }); }}>
           <span className="truncate">{project.name}</span>⌄
         </button>
-        <button data-testid="save-project" title="Save (Ctrl+S)" aria-label={dirty ? (autosavedAt ? "Unsaved · autosaved " + autosavedAt + " · Save" : "Unsaved · Save") : "Saved · Save"} onClick={() => run('save')} className="ed-btn px-1 text-xs">
+        <button data-testid="save-project" title="Save (Ctrl+S)" aria-label={dirty ? (autosavedAt ? "Unsaved · autosaved " + autosavedAt + " · Save" : "Unsaved · Save") : "Saved · Save"} onClick={() => commandsRef.current.run('save')} className="ed-btn px-1 text-xs">
           <span className={cn('h-1.5 w-1.5 rounded-full', dirty ? 'bg-amber-500' : 'bg-emerald-600/70')} />
           {dirty ? (autosavedAt ? 'Unsaved · autosaved ' + autosavedAt : 'Unsaved') : 'Saved'}
         </button>
         <button data-testid="left-expand" className="ed-btn ml-auto min-w-0 max-w-[38vw] md:max-w-[18vw]" aria-expanded={panel?.kind === 'tree'}
-          onClick={() => panel?.kind === 'tree' ? close() : run('tree')}>
+          onClick={() => panel?.kind === 'tree' ? commandsRef.current.close() : commandsRef.current.run('tree')}>
           <span className="truncate">{page.title || page.slug}</span>⌄
         </button>
         <div className="ml-auto flex items-center gap-0.5">
-          <IconButton label="Undo (Ctrl+Z)" onClick={() => run('undo')} disabled={state.past.length === 0}>
+          <IconButton label="Undo (Ctrl+Z)" onClick={() => commandsRef.current.run('undo')} disabled={state.past.length === 0}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M6.5 3.5 3 6.75 6.5 10" /><path d="M3 6.75h6.75a3.25 3.25 0 0 1 0 6.5H7.25" /></svg>
           </IconButton>
-          <IconButton label="Redo (Ctrl+Shift+Z)" onClick={() => run('redo')} disabled={state.future.length === 0}>
+          <IconButton label="Redo (Ctrl+Shift+Z)" onClick={() => commandsRef.current.run('redo')} disabled={state.future.length === 0}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M9.5 3.5 13 6.75 9.5 10" /><path d="M13 6.75H6.25a3.25 3.25 0 0 0 0 6.5h2.5" /></svg>
           </IconButton>
           <span className="mx-1.5 h-5 w-px bg-line/70" aria-hidden="true" />
-          <button className="ed-btn" onClick={() => run('preview')}>Preview</button>
-          <button type="button" data-testid="open-export" className="ed-btn-primary ml-1" onClick={() => run('export')}>Export</button>
+          <button className="ed-btn" onClick={() => commandsRef.current.run('preview')}>Preview</button>
+          <button type="button" data-testid="open-export" className="ed-btn-primary ml-1" onClick={() => commandsRef.current.run('export')}>Export</button>
           <span className="mx-1.5 h-5 w-px bg-line/70" aria-hidden="true" />
           <IconButton label={editorTheme === 'light' ? 'Switch to dark appearance' : 'Switch to light appearance'} testId="editor-theme" onClick={() => setEditorTheme((theme) => (theme === 'light' ? 'dark' : 'light'))}>
             {editorTheme === 'light'
               ? <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M13.25 9.5A5.75 5.75 0 0 1 6.5 2.75 5.75 5.75 0 1 0 13.25 9.5Z" /></svg>
               : <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.7M8 12.8v1.7M1.5 8h1.7M12.8 8h1.7M3.4 3.4l1.2 1.2M11.4 11.4l1.2 1.2M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2" /></svg>}
           </IconButton>
-          <IconButton label="About this editor" testId="editor-info" pressed={showInfo} onClick={() => showInfo ? setShowInfo(false) : run('info')}>
+          <IconButton label="About this editor" testId="editor-info" pressed={showInfo} onClick={() => showInfo ? setShowInfo(false) : commandsRef.current.run('info')}>
             <span className="grid h-[17px] w-[17px] place-items-center rounded-full border border-current font-display text-[11px] leading-none" aria-hidden="true">i</span>
           </IconButton>
         </div>
-        <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={event => { const file = event.target.files?.[0]; event.target.value=''; if (file) void importFile(file); }} />
+        <input ref={importInput} type="file" data-testid="project-file-input" hidden accept=".json,.7z,application/json,application/x-7z-compressed" onChange={event => { const file = event.target.files?.[0]; event.target.value=''; if (file) void commandsRef.current.importFile(file); }} />
       </header>
+  ), [project.name, menu, dirty, autosavedAt, panel?.kind, page.title, page.slug,
+    state.past.length, state.future.length, editorTheme, showInfo]);
+
+  return (
+    <div className={cn('editor-scope relative flex h-screen flex-col overflow-hidden bg-bg text-ink', editorTheme === 'dark' && 'is-dark')} style={{ height: '100dvh' }}>
+      {header}
 
       <div className="relative flex min-h-0 flex-1">
 {menu && commands && <ActionMenu items={menuIds.map(id => commands[id]).filter(Boolean)} point={menu.point} close={() => setMenu(null)} />}
