@@ -4,6 +4,16 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## Unreleased
 
+## [0.15.0] - 2026-12-27
+
+### Synthesis
+
+- Connect local text fields, follow a source from the page map and reflow a section or container around its available width. Try the original *Last ferry* notebook or start from a blank page.
+- Discover and replay validated multi-step edits using the [local JSON protocol](docs/operations.md). The independent *Mudflat hours* client creates an editable project.
+- Reuse unchanged sections during inline input and retain the preview document for style-only changes. Keep native selection and grouped undo.
+- Reads Schema 0.5.0 and legacy 0.1.0. Use this version for connections and adaptive grids. Preserve a backup before downgrading. Windows installers remain unsigned.
+- Expression, Morphogenesis, Continuum, Operability and Fluidity are [development milestones](docs/synthesis.md) in this release.
+
 ## [0.9.0] - 2026-12-26
 
 ### Composability

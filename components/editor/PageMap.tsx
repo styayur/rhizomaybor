@@ -7,7 +7,8 @@ import { resolveNode, walk } from '@/lib/project/tree';
 const projectSection = sectionProjector();
 
 function caption(block:Component) {
-  const port = textPorts(block)[0];
+  const ports = textPorts(block);
+  const port = ports.find(p=>p.key==='title') ?? ports[0];
   return String((port && block.props[port.key].value) || block.label || block.type).slice(0,100);
 }
 
@@ -33,6 +34,7 @@ export default function PageMap({page,project,selection,focus,close}:Props) {
     };
   }),[page,project]);
   const current = summaries.find(s=>s.section.id===id);
+  const sources = new Map(current?.items.map(({node})=>[node.id,node]));
   useEffect(()=>{
     const d=dialog.current!;
     d.showModal();
@@ -80,7 +82,7 @@ export default function PageMap({page,project,selection,focus,close}:Props) {
             <button className="ed-btn" onClick={()=>focus(target(node.id),true)}>Edit</button>
             {Object.entries(node.bindings ?? {}).map(([key,edge])=>
               <button key={key} className="w-full truncate px-2 text-left text-xs text-accent" onClick={()=>focus(target(edge.id),true)}>
-                ↖ {key} · {edge.transform} · {caption(current.items.find(item=>item.node.id===edge.id)!.node)}
+                ↖ {key} · {edge.transform} · {String(sources.get(edge.id)?.props[edge.key]?.value ?? '').slice(0,100)}
               </button>)}
           </div>;
         })}

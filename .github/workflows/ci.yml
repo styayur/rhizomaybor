@@ -39,18 +39,21 @@ jobs:
         run: node_modules/.bin/tsx scripts/component-contracts.ts --check
       - name: Validate shared project
         run: npm run project:validate
-      - name: Build public example
+      # build-public already runs the internal link check and artifact audit.
+      - name: Build and audit public example
         run: npm run build:example
-      - name: Check internal links
-        run: npm run check:links
-      - name: Audit public artifact
-        run: npm run artifact:audit
       - name: Build standalone project website
         run: npm run build:project
-      - name: Build GitHub Pages subpath artifact
-        run: npm run build:pages
-      - name: Restore root-path artifact for browser tests
-        run: npm run build:example
+      - name: Build and audit the Pages subpath, preserving the tested root build
+        run: |
+          mv out "$RUNNER_TEMP/root-site"
+          npm run build:pages
+          mv out "$RUNNER_TEMP/pages-site"
+          mv "$RUNNER_TEMP/root-site" out
+      - name: Exercise the independent operations client
+        run: |
+          node examples/automation/estuary.mjs > "$RUNNER_TEMP/estuary.project.json"
+          npm run project:validate -- --project "$RUNNER_TEMP/estuary.project.json"
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Real browser workflows

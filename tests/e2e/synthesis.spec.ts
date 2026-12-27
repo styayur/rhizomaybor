@@ -18,7 +18,7 @@ test('the ferry log follows an edit from canvas to page map, archive source and 
   await page.getByRole('button',{name:'Page map'}).click();
   const map=page.getByRole('dialog',{name:'Page map'});
   await map.getByRole('button',{name:/2 connections/}).click();
-  await map.getByRole('button',{name:/title · uppercase/}).click();
+  await map.getByRole('button',{name:/title · uppercase · Flood tide/}).click();
   await expect(page.locator('[data-field=title]')).toHaveValue('Flood tide');
   await page.getByTestId('inspector-collapse').click();
   await frame.locator('h3').click();
