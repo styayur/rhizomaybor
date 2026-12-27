@@ -85,3 +85,4 @@ Release records: [Changelog](CHANGELOG.md) Â· [v0.5.0](docs/release-v0.5.0.md) Â
 
 Rhizomaybor is licensed under the Mozilla Public License 2.0. User-provided content and assets are not automatically relicensed by being edited or exported with Rhizomaybor. Third-party components retain their own licenses; see [docs/third-party-notices.md](docs/third-party-notices.md).
 
+[Additional AGPL option for selected application files](APPLICATION-LICENSE.md)

@@ -85,3 +85,4 @@ npm run export:website -- --format zip                     # 发布网站，ZIP
 
 Rhizomaybor 使用 Mozilla Public License 2.0。用户内容与资源不会仅因经过 Rhizomaybor 编辑或导出而自动改用该许可证。第三方组件保留各自许可证，见 [docs/third-party-notices.md](docs/third-party-notices.md)。
 
+[指定应用文件的 AGPL 许可选项](APPLICATION-LICENSE.md)
