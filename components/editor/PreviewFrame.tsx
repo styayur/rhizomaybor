@@ -433,7 +433,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
   }
 
   const dock = useMemo(() => (
-    <div className="ed-popover ed-dock fixed bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center">
+    <div className="ed-popover ed-dock z-10 mb-2 flex shrink-0 items-center self-center">
       {(['desktop', 'tablet', 'mobile', 'fit'] as const).map(item =>
         <button key={item} data-testid={'device-' + item} onClick={() => onDevice(item)}
           aria-pressed={device === item} className="ed-btn">{item === 'fit' ? 'Fit width' : item[0].toUpperCase() + item.slice(1)}</button>)}
@@ -447,11 +447,14 @@ export function PreviewFrame(props: PreviewFrameProps) {
   ), [device, onDevice]);
 
   const widths = { desktop: 1440, tablet: 820, mobile: 390, fit: '100%' };
-  return <div className="relative h-full overflow-auto bg-bg p-2 md:p-3"
+  // Give the dock its own row so it cannot intercept input in the preview.
+  // Wide device previews scroll independently of the controls.
+  return <div className="flex h-full flex-col bg-bg"
     onContextMenu={event => {
       event.preventDefault();
       props.onContext({ kind: 'page', pageId }, { x: event.clientX, y: event.clientY });
     }}>
+    <div className="relative min-h-0 flex-1 overflow-auto p-2 md:p-3">
     <div data-testid="preview-shell" data-device={device} className="relative mx-auto h-full overflow-hidden rounded-md bg-white"
       style={{ width: widths[device] }}>
       <iframe ref={frameRef} title="Rhizomaybor visual website preview" data-testid="site-preview"
@@ -468,6 +471,7 @@ export function PreviewFrame(props: PreviewFrameProps) {
           e.stopPropagation();e.preventDefault();e.currentTarget.blur();
         }}}
         onBlur={e=>{overlay.save(e.currentTarget.value);setOverlay(undefined);setFrozen(undefined)}}/>}
+    </div>
     </div>
     {doc && !frozen && <Handles
       doc={doc} target={selection.kind==='component' && selection.card==null ? selection : undefined} apply={props.apply} at={props.at} cancel={cancelMove}
