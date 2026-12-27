@@ -618,6 +618,10 @@ const project = state.project;
     setMenu({ point, kind: 'context' });
   };
   const activate = (target: EditorSelection) => {
+    if (target.kind === 'component' && target.field && locate(page,target.componentId)?.node.bindings?.[target.field]) {
+      inspect(target);
+      return;
+    }
     const available = actions(target);
     (available.edit ?? available.replace ?? available.content ?? available.properties).run();
   };
@@ -627,7 +631,7 @@ const project = state.project;
     : ['insert','tree','page','theme','preview', ...(selection.kind === 'section' ? ['properties','layout','up','down','delete'] : [])];
 
   const keydown = (event: KeyboardEvent) => {
-    if (panel?.kind==='library') return;
+    if (panel?.kind==='library'||panel?.kind==='map'||panel?.kind==='templates') return;
     if (event.defaultPrevented || event.isComposing || showExport || showInfo || contentTarget) return;
     if (event.key === 'Escape') {
       close();
@@ -755,7 +759,7 @@ const project = state.project;
         <main ref={canvasRegion} tabIndex={-1} aria-label="Editor canvas" className="min-w-0 flex-1">
           <PreviewFrame handle={canvas} project={project} pageId={page.id} device={device} onDevice={setDevice} selected={selected} toggle={toggle} apply={apply} at={at}
             selection={selection} onSelect={select} onContext={context} onKey={keydown} onActivate={activate} onSource={openComponentContent}
-            onInput={(group, updater) => dispatch({ type: 'update-project', group, updater, label: 'edited in place' })}
+            onInput={(group, updater) => dispatch({ type: 'inline', group, updater, label: 'edited in place' })}
             onInsert={insert} onInspect={() => run('properties')}
             onReorderSection={(from, to) => replaceWithHistory(moveSection(project, page.id, from, to), 'reordered sections')}
             onReorderCard={(id, component, from, to) => replaceWithHistory(moveCard(project, page.id, id, component, from, to), 'reordered cards')}

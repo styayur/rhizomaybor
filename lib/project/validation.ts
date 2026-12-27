@@ -5,6 +5,7 @@ import {
   type ValidationIssue,
 } from './schema';
 import { MAX_DEPTH, resolveNode, walk } from './tree';
+import { projectSection } from './expression';
 import { COMPONENT_BY_TYPE, SECTION_BY_TYPE, componentPropertyString } from './registry';
 
 type ValidationOptions = {
@@ -84,6 +85,7 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
   function checkNodes(items:SiteProject['pages'][number]['sections'][number]['components'], path:string, layout?:string, shared=false) {
     for (const {node:raw,depth} of walk(items)) {
       const componentPath=path+'.'+raw.id;
+      if (shared && raw.bindings) errors.push(issue(componentPath, 'Unlink connected fields before sharing.'));
       const definition=COMPONENT_BY_TYPE.get(raw.type);
       seenObjectIds(raw.id,componentPath+'.id');
       if (!definition) {
@@ -175,6 +177,8 @@ export function validateProject(input: unknown, options: ValidationOptions = {})
       }
 
       checkNodes(section.components,sectionPath+'.components',section.layout);
+      try { projectSection(section); }
+      catch (error) { errors.push(issue(sectionPath + '.bindings', (error as Error).message)); }
     });
   });
 

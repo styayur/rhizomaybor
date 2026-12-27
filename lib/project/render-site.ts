@@ -116,7 +116,7 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
         const description = renderRichValue(componentPropertyValue(component, 'description'), 'html', options.sanitize);
         const ctaLabel = componentPropertyString(component, 'ctaLabel');
         const ctaHref = componentPropertyString(component, 'ctaHref');
-        return `${eyebrow ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}<h1>${escapeHtml(title)}</h1><div class="hero-description">${description}</div>${ctaLabel && ctaHref ? `<a class="button button-primary" href="${attr(isSafeUrl(ctaHref) ? ctaHref : '#')}">${escapeHtml(ctaLabel)}</a>` : ''}`;
+        return `${eyebrow || (options.editable && component.bindings?.eyebrow) ? `<p class="eyebrow">${escapeHtml(eyebrow)}</p>` : ''}<h1>${escapeHtml(title)}</h1><div class="hero-description">${description}</div>${ctaLabel && ctaHref ? `<a class="button button-primary" href="${attr(isSafeUrl(ctaHref) ? ctaHref : '#')}">${escapeHtml(ctaLabel)}</a>` : ''}`;
       }
       case 'heading': {
         const title = componentPropertyString(component, 'title', 'Untitled section');
@@ -161,7 +161,7 @@ function renderComponent(project: SiteProject, page: Page, component: Component,
         return `<div class="card-grid columns-${columns}" ${options.editable ? 'data-card-container="true"' : ''}>${renderCards(componentPropertyValue(component, 'items'), options)}</div>`;
       }
       case 'quote':
-        return `<blockquote><div>${renderRichValue(componentPropertyValue(component, 'text'), 'html', options.sanitize)}</div>${componentPropertyString(component, 'attribution') ? `<cite>${escapeHtml(componentPropertyString(component, 'attribution'))}</cite>` : ''}</blockquote>`;
+        return `<blockquote><div>${renderRichValue(componentPropertyValue(component, 'text'), 'html', options.sanitize)}</div>${componentPropertyString(component, 'attribution') || (options.editable && component.bindings?.attribution) ? `<cite>${escapeHtml(componentPropertyString(component, 'attribution'))}</cite>` : ''}</blockquote>`;
       case 'callout': {
         const tone = componentPropertyString(component, 'tone', 'guide');
         return `<aside class="callout callout-${attr(tone)}"><strong>${escapeHtml(componentPropertyString(component, 'title', 'Note'))}</strong><div>${renderRichValue(componentPropertyValue(component, 'body'), 'html', options.sanitize)}</div></aside>`;

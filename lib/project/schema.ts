@@ -45,6 +45,15 @@ export const componentPropertySchema = z
   .passthrough();
 export type ComponentProperty = z.infer<typeof componentPropertySchema>;
 
+export const bindingSchema = z.strictObject({
+  id: idSchema,
+  key: z.string().min(1).max(80),
+  transform: z.enum(['mirror', 'uppercase', 'count']),
+  prefix: z.string().max(80),
+  suffix: z.string().max(80),
+});
+export type Binding = z.infer<typeof bindingSchema>;
+
 const blockSchema = z
   .object({
     id: idSchema,
@@ -52,6 +61,7 @@ const blockSchema = z
     version: z.string().min(1).max(32).default('1.0.0'),
     label: z.string().max(160).optional(),
     sharedId: idSchema.optional(),
+    bindings: z.record(z.string().min(1).max(80), bindingSchema).optional(),
     design: designSchema.optional(),
     props: z.record(z.string(), componentPropertySchema).default({}),
     settings: z.record(z.string(), z.unknown()).default({}),

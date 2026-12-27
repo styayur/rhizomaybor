@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest';
 import { transact } from '../../lib/project/commands';
-import { createPage, updateComponentProperty } from '../../lib/project/editor-state';
+import { createPage, createEditorState, editorReducer, updateComponentProperty } from '../../lib/project/editor-state';
 import { projectSection, sectionProjector } from '../../lib/project/expression';
 import { importProjectJson,serializeProject } from '../../lib/project/project-io';
 import { tidebook } from '../../lib/project/tidebook';
@@ -52,12 +52,13 @@ describe('Connected fields',()=>{
     expect(()=>importProjectJson(JSON.stringify(p))).toThrow();
   });
   it('reuses immutable section projections while inline editing and undoing',()=>{
-    const p=tidebook(), page=p.pages[0], section=page.sections[0];
+    const state=createEditorState(tidebook()), page=state.project.pages[0], section=page.sections[0];
     const project=sectionProjector(), initial=page.sections.map(project);
-    const next=updateComponentProperty(p,page.id,section.id,section.components[0].id,'title','Rise');
-    const changed=next.pages[0].sections.map(project);
+    const next=editorReducer(state,{type:'inline',group:'edit',label:'edit',updater:p=>
+      updateComponentProperty(p,page.id,section.id,section.components[0].id,'title','Rise')});
+    const changed=next.project.pages[0].sections.map(project);
     expect(changed[0].components[1].props.title.value).toContain('RISE');
     expect(changed[1]).toBe(initial[1]);
-    expect(project(section)).toBe(initial[0]);
+    expect(project(editorReducer(next,{type:'undo'}).project.pages[0].sections[0])).toBe(initial[0]);
   });
 });

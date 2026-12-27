@@ -1,12 +1,16 @@
 import { snapshot } from './fragments';
-import { createComponent, generateId } from './registry';
-import { componentSchema, type Component, type SiteProject } from './schema';
+import { COMPONENT_BY_TYPE, createComponent, generateId } from './registry';
+import { componentSchema, type Binding, type Component, type SiteProject } from './schema';
+import { projectSection } from './expression';
+import { updateComponentProperty, findComponent } from './editor-state';
 import { assertValidProject } from './validation';
-import { canMove, copyNode, parents, resolveNode, walk, type Place } from './tree';
+import { canMove, copyNode, copyNodes, parents, resolveNode, walk, type Place } from './tree';
 import { breakpoints, validStyle, type Breakpoint, type StyleKey, type Style } from './design';
 
 export type Destination = { parent: string; index: number };
 export type EditCommand =
+  | { op: 'set'; id: string; key: string; value: unknown }
+  | { op: 'bind'; id: string; key: string; source: Binding | null }
   | ({ op: 'move'; id: string } & Destination)
   | ({ op: 'insert'; type: string } & Destination)
   | ({ op: 'instance'; definition: string } & Destination)
@@ -43,16 +47,17 @@ export function transact(
   pageId: string,
   command: EditCommand,
   replayIds?: readonly string[],
+  generate: typeof generateId = generateId,
 ): EditResult {
   try {
     const allocations: string[] = [];
     const allocate = (prefix: string) => {
-      const id = replayIds ? replayIds[allocations.length] : generateId(prefix);
+      const id = replayIds ? replayIds[allocations.length] : generate(prefix);
       if (!id) throw Error('Missing allocated ID.');
       allocations.push(id);
       return id;
     };
-    const project = structuredClone(original);
+    let project = structuredClone(original);
     const page = project.pages.find((p) => p.id === pageId);
     if (!page) throw new Error('Page not found.');
     const all = parents(page);
@@ -103,7 +108,7 @@ export function transact(
         } else {
           if (!command.roots.length || command.roots.length > dest.limit)
             throw Error('Invalid clipboard size.');
-          nodes = command.roots.map((root) => copyNode(componentSchema.parse(root), allocate));
+          nodes = copyNodes(command.roots.map((root) => componentSchema.parse(root)), allocate);
         }
         if (dest.items.length + nodes.length > dest.limit) throw Error('Destination full.');
         dest.items.splice(index, 0, ...nodes);
@@ -124,6 +129,35 @@ export function transact(
         dest.items.splice(index, 0, node);
         ids.push(node.id);
       }
+    } else if (command.op === 'set' || command.op === 'bind') {
+      const {node, section} = find(command.id);
+      const {key} = command;
+      const props = resolveNode(project, node).props;
+      if (!Object.hasOwn(props, key)) throw Error('Unknown property.');
+      if (command.op === 'set') {
+        if (node.bindings?.[key]) throw Error('Unlink this field or edit its source.');
+        const field = COMPONENT_BY_TYPE.get(node.type)?.properties.find(p => p.key === key);
+        if (!field) throw Error('Unknown field.');
+        const value = command.value;
+        if (field.type === 'card-list') {
+          if (!Array.isArray(value) || value.some(card => !card ||
+            ['id','title','body','href'].some(k => typeof card[k] !== 'string')) ||
+            new Set(value.map(c => c.id)).size !== value.length) throw Error('Expected cards with unique IDs, titles, bodies and links.');
+        } else if (field.type === 'number') {
+          if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('Expected a finite number.');
+        } else if (field.type === 'select') {
+          if (!field.options?.some(o => o.value === value)) throw Error('Unknown select option.');
+        } else if (typeof value !== (field.type === 'boolean' ? 'boolean' : 'string')) throw Error('Property type mismatch.');
+        project = updateComponentProperty(project, pageId, section.id, node.id, key, command.value, allocate);
+      } else if (command.source !== null) {
+        node.bindings = { ...node.bindings, [key]:command.source };
+      } else {
+        if (!node.bindings || !Object.hasOwn(node.bindings, key)) throw Error('Field is not connected.');
+        node.props[key].value = findComponent(projectSection(section),node.id)!.props[key].value;
+        delete node.bindings[key];
+        if (!Object.keys(node.bindings).length) delete node.bindings;
+      }
+      ids.push(node.id);
     } else if (command.op === 'deleteMany') {
       const places = selection(command.ids).sort((a, b) => b.index - a.index);
       for (const p of places) p.items.splice(p.index, 1);
