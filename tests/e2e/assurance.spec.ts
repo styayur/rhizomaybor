@@ -1,6 +1,31 @@
 import demo from '../../examples/project/rhizomaybor.project.json';
 import { test, expect } from '@playwright/test';
 
+test('selection handles track the active block without creating edits', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/editor/');
+  const frame = page.frameLocator('[data-testid=site-preview]');
+  const drag = page.getByRole('button', { name: 'Drag component' });
+  const checkPosition = async () => {
+    await expect(drag).toBeVisible();
+    await expect.poll(async () => {
+      const block = await frame.locator('.rhizomaybor-editor-active').boundingBox();
+      const handle = await drag.boundingBox();
+      if (!block || !handle) return Infinity;
+      const y = Math.max(52, Math.min(790, block.y + block.height / 2 - 30));
+      return Math.abs(handle.y - y);
+    }).toBeLessThan(2);
+  };
+  await frame.locator('h1').first().click();
+  await checkPosition();
+  await frame.locator('.collection h2').first().click();
+  await checkPosition();
+  await frame.locator('.collection h2').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+  await checkPosition();
+  await expect(page.getByTestId('save-project')).toHaveText('Saved');
+  await expect(page.getByRole('button', { name: 'Undo (Ctrl+Z)' })).toBeDisabled();
+});
+
 test('invalid titles cannot rotate a good desktop save or its backup', async ({ page }) => {
   const writes: string[] = [];
   await page.exposeFunction('captureWrite', (text: string) => {

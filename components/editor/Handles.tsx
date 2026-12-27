@@ -42,6 +42,7 @@ export function Handles({
     const frame = win.frameElement as HTMLElement;
     let pending = 0;
     function measure() {
+      if (pending) cancelAnimationFrame(pending);
       pending = 0;
       const r = el!.getBoundingClientRect(),
         f = frame.getBoundingClientRect();
@@ -60,10 +61,11 @@ export function Handles({
     const schedule = () => {
       if (!pending) pending = requestAnimationFrame(measure);
     };
-    const observer = new ResizeObserver(schedule);
+    // The initial resize notification already runs after layout and before paint.
+    // Use that geometry directly, including any scroll queued for this frame.
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(frame);
-    schedule();
     win.addEventListener('scroll', schedule);
     window.addEventListener('scroll', schedule, true);
     function escape(e: KeyboardEvent) {
@@ -112,7 +114,7 @@ export function Handles({
           <span className="ed-popover absolute right-0 top-0 px-2 text-xs">{width}%</span>
         </div>
       )}
-      <div className="fixed z-10 flex flex-col gap-1" style={{ top: y, left: x }}>
+      <div className="fixed left-0 top-0 z-10 flex flex-col gap-1" style={{ transform: `translate(${x}px, ${y}px)` }}>
         {(['move', 'resize'] as const).map((kind) => (
           <button
             className="ed-btn ed-popover h-7 w-7 touch-none select-none px-0"
