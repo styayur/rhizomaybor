@@ -2,6 +2,7 @@ import { compileMDX } from 'next-mdx-remote/rsc';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
+import { withBasePath } from './base-path';
 
 /**
  * Shared MDX compiler for all garden content.
@@ -14,6 +15,14 @@ import remarkGfm from 'remark-gfm';
 export async function renderMdx(source: string) {
   const { content } = await compileMDX({
     source,
+    components: {
+      img: ({ src, ...props }) => (
+        <img {...props} src={typeof src === 'string' && src.startsWith('/garden-assets/') ? withBasePath(src) : src} />
+      ),
+      a: ({ href, ...props }) => (
+        <a {...props} href={href?.startsWith('/garden-assets/') ? withBasePath(href) : href} />
+      ),
+    },
     options: {
       mdxOptions: {
         remarkPlugins: [remarkGfm],
