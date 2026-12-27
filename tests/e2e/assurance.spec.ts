@@ -1,6 +1,23 @@
 import demo from '../../examples/project/rhizomaybor.project.json';
 import { test, expect } from '@playwright/test';
 
+test('preview handles input in the first frame with rendered content', async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener('load', event => {
+      const frame = event.target;
+      if (!(frame instanceof HTMLIFrameElement) || frame.dataset.testid !== 'site-preview') return;
+      const doc = frame.contentDocument;
+      if (doc?.URL !== 'about:srcdoc') return;
+      // A locator click waits for stability and would miss this race.
+      requestAnimationFrame(() => doc.querySelector('h1')?.click());
+    }, true);
+  });
+  await page.goto('/editor/');
+  const preview = page.frameLocator('[data-testid=site-preview]');
+  await expect(preview.locator('.component-hero.rhizomaybor-editor-active h1')).toBeVisible();
+  await expect(page.getByTestId('save-project')).toHaveText('Saved');
+});
+
 test('selection handles track the active block without creating edits', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/editor/');

@@ -135,7 +135,10 @@ export function PreviewFrame(props: PreviewFrameProps) {
       if (!next || next.URL !== 'about:srcdoc' || frame.sandbox.value !== 'allow-same-origin') return;
       next.head.querySelector('style')!.textContent = css;
       next.body.innerHTML = body;
-      setDoc(next);
+      // Bind the scriptless frame's input listeners in this load event.
+      // Otherwise its first visible frame can accept a click before React
+      // commits the document and runs the listener layout effect.
+      flushSync(() => setDoc(next));
     };
     frame.addEventListener('load', populate);
     frame.srcdoc = shell;
