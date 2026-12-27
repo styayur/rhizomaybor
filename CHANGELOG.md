@@ -4,6 +4,15 @@ All notable changes are documented here. The project follows Semantic Versioning
 
 ## Unreleased
 
+## [0.9.0] - 2026-12-26
+
+### Composability
+
+- Select siblings, move them together or paste a copied subtree. Delete several blocks in one undo step.
+- Save a selection in the project fragment library. Find, preview, classify and transfer independent fragments. Insert a copy or a linked instance.
+- Export published page content to Markdown or HTML. Reimport as rich text. Keep JSON or project 7z for layout and references.
+- Preserve unknown local components for recovery while blocking publication. Support Unicode asset paths. Continue reading Schema 0.5.0 and legacy 0.1.0. Turndown is now a direct dependency at the previously locked workspace version.
+
 ## [0.8.2] - 2026-12-26
 
 ### Assurance

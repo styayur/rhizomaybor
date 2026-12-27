@@ -10,7 +10,7 @@ An open, local-first visual publishing environment for the personal web. Arrange
 
 [User guide](docs/user-guide.md) · [简体中文](README.zh-CN.md)
 
-**v0.8.2 · Assurance** — Desktop saves keep a previous copy and detect conflicting edits. [Save and recover](docs/desktop.md#recovery) · [Release changes](CHANGELOG.md#082---2026-12-26)
+**v0.9.0 · Composability** — Save reusable fragments, paste subtrees, and export a published page to Markdown or HTML. [Composition guide](docs/user-guide.md#fragment-library) · [Release changes](CHANGELOG.md#090---2026-12-26)
 
 ![Rhizomaybor visual editor](docs/assets/expressivity.png)
 

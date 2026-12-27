@@ -1,0 +1,81 @@
+{
+  "format": "rhizomaybor.fragment",
+  "version": 1,
+  "name": "Observation prompt",
+  "category": "Research",
+  "root": {
+    "id": "container-f897466147b1",
+    "type": "container",
+    "version": "1.0.0",
+    "label": "Container",
+    "design": {
+      "base": {
+        "display": "flex",
+        "direction": "column",
+        "gap": "16px"
+      }
+    },
+    "props": {},
+    "settings": {},
+    "blocks": [
+      {
+        "id": "heading-64069e4420dd",
+        "type": "heading",
+        "version": "1.0.0",
+        "label": "Heading",
+        "props": {
+          "title": {
+            "id": "prop-title-b6bd5b07de71",
+            "key": "title",
+            "type": "text",
+            "value": "Field journal · 田野手记",
+            "label": "Heading",
+            "preserveUnknown": true
+          },
+          "level": {
+            "id": "prop-level-66925182d037",
+            "key": "level",
+            "type": "select",
+            "value": "2",
+            "label": "Level",
+            "preserveUnknown": true
+          },
+          "description": {
+            "id": "prop-description-18ef45216b50",
+            "key": "description",
+            "type": "rich-text",
+            "value": "",
+            "label": "Description",
+            "preserveUnknown": true
+          }
+        },
+        "settings": {}
+      },
+      {
+        "id": "quote-84b41db5af2b",
+        "type": "quote",
+        "version": "1.0.0",
+        "label": "Quote",
+        "props": {
+          "text": {
+            "id": "prop-text-7f8f5ddecfd4",
+            "key": "text",
+            "type": "rich-text",
+            "value": "<p>What changed since the last visit? Record one observation and one open question.</p>",
+            "label": "Quote",
+            "preserveUnknown": true
+          },
+          "attribution": {
+            "id": "prop-attribution-68aae25c1440",
+            "key": "attribution",
+            "type": "text",
+            "value": "Observation · 日期与地点",
+            "label": "Attribution",
+            "preserveUnknown": true
+          }
+        },
+        "settings": {}
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "rhizomaybor",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "private": false,
   "description": "A reusable, constrained visual editor and static website builder for digital gardens and personal sites.",
   "scripts": {
@@ -61,6 +61,7 @@
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.0",
     "sanitize-html": "^2.18.2",
+    "turndown": "^7.2.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

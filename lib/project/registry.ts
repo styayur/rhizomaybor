@@ -345,9 +345,10 @@ export function createProperty(
   key: string,
   definition: PropertyDefinition,
   value: unknown,
+  allocate = generateId,
 ): ComponentProperty {
   return {
-    id: generateId(`prop-${key}`),
+    id: allocate(`prop-${key}`),
     key,
     type: definition.type,
     value,
@@ -356,11 +357,11 @@ export function createProperty(
   };
 }
 
-export function createComponent(type: string): Component {
+export function createComponent(type: string, allocate = generateId): Component {
   const definition = COMPONENT_BY_TYPE.get(type);
   if (!definition) throw new Error(`Unknown component type: ${type}`);
   return {
-    id: generateId(type),
+    id: allocate(type),
     type,
     version: definition.version,
     ...(type==='container'?{blocks:[],design:{base:{display:'flex',direction:'column',gap:'16px'}}}:{}),
@@ -368,7 +369,7 @@ export function createComponent(type: string): Component {
     props: Object.fromEntries(
       definition.properties.map((property) => [
         property.key,
-        createProperty(property.key, property, structuredClone(definition.defaultProps[property.key] ?? '')),
+        createProperty(property.key, property, structuredClone(definition.defaultProps[property.key] ?? ''), allocate),
       ]),
     ),
     settings: {},
