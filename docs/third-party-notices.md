@@ -11,10 +11,11 @@ Rhizomaybor itself is licensed under MPL-2.0. The following dependencies retain 
 
 ## 7-Zip WASM
 
-- Package: `7z-wasm`
+- Package: `7z-wasm` 1.2.0
 - Bundled runtime: 7-Zip 24.09
 - License: see the 7-Zip and unRAR notices distributed with the runtime
-- Source: https://github.com/use-strict/7z-wasm
+- Source: [Emscripten port and build scripts](https://github.com/use-strict/7z-wasm/tree/521d2cf93f5964f4e77b01049e19f1b29305c454) and [7-Zip source](https://github.com/ip7z/7zip/tree/e5431fa6f5505e385c6f9367260717e9c47dc2ee)
+- [LGPL terms, BSD notices and unRAR restrictions](../public/vendor/7z/THIRD-PARTY-NOTICES.txt). Preserve these alongside the runtime. The port patches upstream code and build files.
 - Runtime copies: `public/vendor/7z/License.txt`, `public/vendor/7z/unRarLicense.txt`
 
 The browser loads the local UMD/WASM runtime. It does not download an executable at runtime.
