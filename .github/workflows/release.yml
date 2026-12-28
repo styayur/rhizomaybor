@@ -177,13 +177,23 @@ jobs:
           path: release-files
           merge-multiple: true
       - name: Generate combined SHA-256 checksums
+        id: sums
         run: |
+          echo "file=rhizomaybor-${GITHUB_REF_NAME#v}-sha256sums.txt" >> "$GITHUB_OUTPUT"
           cd release-files
           find . -maxdepth 1 -type f ! -name '*sha256sums.txt'  -printf '%f\n' | sort | xargs sha256sum > "rhizomaybor-${GITHUB_REF_NAME#v}-sha256sums.txt"
       - name: Attest the release assets and checksum file
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: 'release-files/*'
+      - uses: styayur/portfolio-governance/actions/release-trust@78607e42d125af76dce2f88b5925d9794cb28e0a
+        with:
+          phase: preflight
+          directory: release-files
+          checksums: ${{ steps.sums.outputs.file }}
+          workflow: release.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
@@ -200,3 +210,11 @@ jobs:
             ZIP and 7z, SHA-256 checksums, SBOMs and the Windows desktop installer.
             Windows Authenticode status is ${{ needs.desktop-installer.outputs.signature }}.
             NotSigned means unsigned. Expect SmartScreen warnings. See docs/desktop.md.
+      - uses: styayur/portfolio-governance/actions/release-trust@78607e42d125af76dce2f88b5925d9794cb28e0a
+        with:
+          phase: published
+          directory: release-files
+          checksums: ${{ steps.sums.outputs.file }}
+          workflow: release.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
