@@ -1,10 +1,10 @@
 # Rhizomaybor
 
-An open, local-first visual publishing environment for the personal web. Arrange components, write with Muya, then export a standalone static website. The browser and desktop editors share one project format and require no account or backend.
+Arrange components, write with Muya and export a personal website or digital garden. The browser and desktop editors use the same project format. You can start without an account.
 
 ## Try it
 
-- **[Open the editor](https://styayur.github.io/rhizomaybor/editor/)** — the product. Runs entirely in your browser; your content is not uploaded anywhere.
+- **[Open the editor](https://styayur.github.io/rhizomaybor/editor/)**. The browser keeps autosaves on this device. Choose **Save Project** before clearing site data. The editable archive includes drafts and private notes. To share the site, review the published sections and choose **Publish Website**.
 - **[Download for Windows](https://github.com/styayur/rhizomaybor/releases/latest)** — desktop installer with local project folders. See the [desktop guide](docs/desktop.md).
 - **[Example website](https://styayur.github.io/rhizomaybor/)** — a sample garden built and published with Rhizomaybor. This is the *output*, not the editor.
 
