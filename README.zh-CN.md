@@ -1,10 +1,10 @@
 # Rhizomaybor
 
-面向个人网络的开放、本地优先、可视化创作与出版环境。排列组件、用 Muya 写作，然后导出独立静态网站。在线版和桌面版共用一套项目格式，无需账户或后台。
+排列组件，用 Muya 写作，再把个人网站或数字花园导出为静态文件。在线版和桌面版共用同一种项目格式，无需注册。
 
 ## 开始使用
 
-- **[打开在线编辑器](https://styayur.github.io/rhizomaybor/editor/)** —— 产品入口。完全在浏览器中运行，内容不会上传到任何地方。
+- **[打开在线编辑器](https://styayur.github.io/rhizomaybor/editor/)**。自动保存的记录留在当前浏览器中。清除站点数据前，请用 **Save Project** 另存项目。项目包包含草稿和私人笔记。要分享网站，请先核对已发布的部分，再选 **Publish Website**。
 - **[下载 Windows 桌面版](https://github.com/styayur/rhizomaybor/releases/latest)** —— 使用本地项目文件夹。见[桌面指南](docs/desktop.md)。
 - **[示例网站](https://styayur.github.io/rhizomaybor/)** —— 用 Rhizomaybor 构建并发布示例花园，是*产物*而不是编辑器。
 
