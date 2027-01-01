@@ -2,16 +2,19 @@
 
 ## From Digital Garden Engine content
 
-The legacy content contract remains supported. To convert example content into the shared project model:
+The migration script uses the legacy content layout. Run it from the engine root with a **new output path outside the checkout**. It overwrites an existing output file. Without `--output`, it replaces the tracked example project.
+
+Try the example first. The following commands read published documents from `examples/content`, then validate the generated project.
 
 ```bash
-npm run project:migrate -- --source examples/content --output examples/project/rhizomaybor.project.json
+npm run project:migrate -- --source examples/content --output ../rhizomaybor-local/public.json
+npm run project:validate -- --project ../rhizomaybor-local/public.json
 ```
 
-By default the generated example project includes published records only. To include drafts and private records in a local editable project:
+For your own site, replace `examples/content` with the directory containing `published/`. With `--include-unpublished`, the script also reads `drafts/posts`, `private/posts` and `private/projects`. Keep this second file private. Back up the entire original site separately.
 
 ```bash
-npm run project:migrate -- --include-unpublished
+npm run project:migrate -- --source examples/content --include-unpublished --output ../rhizomaybor-local/private.json
 ```
 
 The generated project contains:
@@ -21,7 +24,9 @@ The generated project contains:
 - format metadata;
 - an HTML About document that demonstrates round-trip preservation;
 - the current theme and navigation as editable model records;
-- embedded public assets.
+- the sample asset `published/assets/leaf.svg`, if present.
+
+Copy other assets separately and verify references before publishing.
 
 ## Legacy directory contract
 
@@ -53,7 +58,7 @@ Unsupported newer schema versions fail closed. Migration preserves unknown field
 The repository is now `rhizomaybor`.
 
 - package name: `rhizomaybor`
-- version line: `0.5.0`
+- project schema: `0.5.0` (the application has its own version)
 - editor route: `/editor/`
 - project file: `rhizomaybor.project.json`
 - desktop project copy: `.rhizomaybor/project.json`
