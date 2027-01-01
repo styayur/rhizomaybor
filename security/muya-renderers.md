@@ -8,12 +8,14 @@ so diagram and math rendering are real runtime paths.
 The local MIT workspace rebuilds the exact upstream v0.2.0 source at
 `dfcdb8b757ff41c6e83950e86597daa86a8fc0b7`, preserving licenses and declaration
 bytes. `muya-provenance.json` inventories the payload. The build verifies its
-hashes and emits ESM/CJS with installed JavaScript dependencies external, so
-Next bundles reviewed Mermaid 11.16.1 and KaTeX 0.18.2 instead of stale copies.
+hashes and leaves JavaScript dependencies external in the ESM and CJS builds.
+The application and editor pin KaTeX 0.19.1. The lockfile also records a
+separate copy of KaTeX 0.18.2 under Mermaid 11.16.1.
 No original registry renderer chunks are copied. Two source imports use the
 new KaTeX `contrib/mhchem` export, ensuring chemistry registers on the same ESM
 or CJS renderer instance. The Prism loader and web image changes are described below;
-all other upstream source bytes are preserved.
+for subsequent editor changes, see the [CodeQL review](codeql-js-review-2026-12-03.md)
+and the source inventory.
 The pinned syntax parser rejects two valid declaration forms: inline type-import
 queries and anonymous default signatures with object return types. Thirty-five
 declaration files use equivalent named type imports or a named local default
@@ -65,7 +67,7 @@ these limit the configuration/CSS paths but do not prevent the chart DoS or
 architecture bugs. KaTeX's read-side pollution gadget requires existing
 pollution; patched own-property checks remove the inherited-trust behavior.
 
-PostCSS selector-parser 6.x is scoped to its compatible patched 6.1.5 release.
+The application pins `postcss-selector-parser` 6.x to 6.1.6.
 Its actual consumers are Tailwind/typography during trusted-source builds,
 with no imported user selector parsing in the editor runtime. Existing CSS,
 publication-boundary, editor, archive and native packaging checks remain
