@@ -29,7 +29,7 @@ The public build accepts only `content/published/`. Frontmatter must also say `s
 - draft and private fingerprints
 - common GitHub, OpenAI, AWS and Cloudflare-style secrets
 - local absolute paths
-- admin and API routes
+- admin pages and `/api/admin` routes
 - `.env` files
 - unexpected source maps
 
