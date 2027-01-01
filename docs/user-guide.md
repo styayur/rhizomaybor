@@ -2,13 +2,14 @@
 
 ## Open the editor
 
-Online:
+[Open the hosted editor](https://styayur.github.io/rhizomaybor/editor/) or start a local copy from the repository root with Node.js 22 and npm 10 or later.
 
 ```bash
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000/editor/`.
+For a local copy, open `http://localhost:3000/editor/` unless the terminal shows a different port.
 
 The initial project is the generated Rhizomaybor demo. Open the project name and choose **Import** to open a project JSON or project `.7z` archive.
 

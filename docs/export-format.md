@@ -76,6 +76,8 @@ The test suite:
 
 Manual verification:
 
+The commands below use `release-output/` as a scratch directory. Export removes matching archives and checksums for the same mode and format there. Keep backups elsewhere. To change the destination, pass `-- --output PATH` to an export script and adjust the paths below. Replace `<archive>` with the generated base name. Verification requires a separate 7-Zip installation.
+
 ```bash
 npm run export:project
 npm run verify:7z -- release-output/<archive>.7z project
